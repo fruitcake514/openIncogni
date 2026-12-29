@@ -1,0 +1,255 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}Account &amp; security{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Account &amp; security</h1>
+    <p class="page-sub">Signed in as <strong>{{ user.email }}</strong>{% if user.is_admin %} · Administrator{% endif %} · {{ identity_count }} identit{{ 'y' if identity_count == 1 else 'ies' }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('settings.settings_activity') }}">{{ icon('activity', 16) }} Full activity log</a>
+  </div>
+</div>
+
+<section class="quick-grid" aria-label="Account sections">
+  <a class="quick-card" href="#profile"><span class="quick-icon">{{ icon('user', 20) }}</span><div><strong>Profile</strong><small>Name and timezone</small></div></a>
+  <a class="quick-card" href="#password"><span class="quick-icon">{{ icon('key', 20) }}</span><div><strong>Password</strong><small>Change and sign out others</small></div></a>
+  <a class="quick-card" href="#twofactor"><span class="quick-icon">{{ icon('shield', 20) }}</span><div><strong>Two-factor</strong><small>{{ 'On' if user.totp_enabled else 'Off' }} · authenticator app</small></div></a>
+  <a class="quick-card" href="#sessions"><span class="quick-icon">{{ icon('globe', 20) }}</span><div><strong>Sessions</strong><small>{{ sessions|length }} active on this account</small></div></a>
+  <a class="quick-card" href="#data"><span class="quick-icon">{{ icon('download', 20) }}</span><div><strong>Your data</strong><small>Export or delete everything</small></div></a>
+</section>
+
+<div class="grid-2 form-layout">
+  <div class="stack">
+    <section class="card" id="profile">
+      <div class="card-head"><h2>Profile</h2></div>
+      <form method="post" action="{{ url_for('settings.settings_profile') }}" class="form">
+        {{ csrf() }}
+        <div class="field">
+          <label>Email address</label>
+          <input type="email" value="{{ user.email }}" disabled>
+          <small class="hint">Used to sign in. Each identity can send from its own address.</small>
+        </div>
+        <div class="form-grid two">
+          <div class="field">
+            <label for="display_name">Display name</label>
+            <input type="text" id="display_name" name="display_name" value="{{ user.display_name }}" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label for="timezone">Timezone</label>
+            <select id="timezone" name="timezone">
+              {% for tz in timezones %}<option value="{{ tz }}" {% if user.timezone == tz %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-primary">Save profile</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" id="password">
+      <div class="card-head">
+        <div>
+          <h2>Password</h2>
+          <p class="card-sub">Last changed {{ user.password_changed_at|dt('date') if user.password_changed_at else 'when the account was created' }}.</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('settings.settings_password') }}" class="form" autocomplete="off">
+        {{ csrf() }}
+        <div class="field">
+          <label for="current_password">Current password</label>
+          <input type="password" id="current_password" name="current_password" autocomplete="current-password" required>
+        </div>
+        <div class="form-grid two">
+          <div class="field">
+            <label for="new_password">New password</label>
+            <input type="password" id="new_password" name="new_password" minlength="10" autocomplete="new-password" required data-strength="password-strength-2">
+            <div class="strength" id="password-strength-2" aria-live="polite"><span class="strength-bar"><i></i></span><small>At least 10 characters. A passphrase works well.</small></div>
+          </div>
+          <div class="field">
+            <label for="confirm_password">Confirm new password</label>
+            <input type="password" id="confirm_password" name="confirm_password" minlength="10" autocomplete="new-password" required>
+          </div>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-primary">Change password</button>
+        </div>
+        <p class="form-note">Changing your password signs out every other session.</p>
+      </form>
+    </section>
+
+    <section class="card" id="twofactor">
+      <div class="card-head">
+        <div>
+          <h2>Two-factor authentication</h2>
+          <p class="card-sub">A 6-digit code from an authenticator app (TOTP) in addition to your password.</p>
+        </div>
+        <span class="pill {{ 'pill-ok' if user.totp_enabled else 'pill-muted' }}">{{ 'On' if user.totp_enabled else 'Off' }}</span>
+      </div>
+
+      {% if recovery_codes %}
+      <div class="recovery-box">
+        <h3>{{ icon('key', 17) }} Save your recovery codes now</h3>
+        <p>These codes are shown once. Each can be used instead of an authenticator code if you lose your phone. Store them somewhere safe and offline.</p>
+        <ul class="recovery-codes" id="recovery-codes">
+          {% for code in recovery_codes %}<li class="mono">{{ code }}</li>{% endfor %}
+        </ul>
+        <button type="button" class="btn btn-secondary btn-sm" data-copy-target="#recovery-codes">{{ icon('copy', 14) }} Copy all codes</button>
+      </div>
+      {% endif %}
+
+      {% if user.totp_enabled %}
+      <p>Two-factor authentication is active. {{ unused_codes }} unused recovery code(s) remain.</p>
+      <div class="form-actions left wrap">
+        <form method="post" action="{{ url_for('settings.totp_disable') }}" class="form confirm-panel" data-confirm="Turn off two-factor authentication for this account?">
+          {{ csrf() }}
+          <div class="field">
+            <label for="disable_password">Account password</label>
+            <input type="password" id="disable_password" name="password" autocomplete="current-password" required>
+          </div>
+          <div class="field">
+            <label for="disable_code">Authenticator or recovery code</label>
+            <input type="text" id="disable_code" name="code" autocomplete="one-time-code" maxlength="20" required>
+          </div>
+          <button type="submit" class="btn btn-danger btn-sm">Turn off two-factor</button>
+        </form>
+      </div>
+      <div class="divider"></div>
+      <form method="post" action="{{ url_for('settings.recovery_regenerate') }}" class="form form-inline-check" data-confirm="Generate new recovery codes? All old codes stop working.">
+        {{ csrf() }}
+        <div class="field grow">
+          <label for="regen_password">Account password to regenerate recovery codes</label>
+          <input type="password" id="regen_password" name="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-secondary">New recovery codes</button>
+      </form>
+
+      {% elif pending_secret %}
+      <div class="setup-box">
+        <h3>Step 1 — add this account to your authenticator app</h3>
+        <p>Choose “Enter a setup key” in your app (Google Authenticator, Aegis, 1Password, Bitwarden, etc.) and enter:</p>
+        <dl class="meta-grid compact">
+          <div><dt>Account</dt><dd>{{ user.email }}</dd></div>
+          <div><dt>Key</dt><dd><span class="mono" id="totp-secret">{{ pending_secret }}</span> <button type="button" class="icon-btn tiny" data-copy-target="#totp-secret" aria-label="Copy setup key">{{ icon('copy', 14) }}</button></dd></div>
+          <div><dt>Type</dt><dd>Time-based (TOTP), 6 digits, 30 seconds</dd></div>
+        </dl>
+        <details class="details">
+          <summary>Authenticator URI (for apps that accept a link)</summary>
+          <div class="copy-row"><code class="mono small" id="totp-uri">{{ totp_uri_value }}</code><button type="button" class="icon-btn tiny" data-copy-target="#totp-uri" aria-label="Copy authenticator URI">{{ icon('copy', 14) }}</button></div>
+        </details>
+        <h3>Step 2 — enter the 6-digit code it shows</h3>
+        <form method="post" action="{{ url_for('settings.totp_enable') }}" class="form">
+          {{ csrf() }}
+          <div class="field">
+            <label for="enable_code">Code from your authenticator app</label>
+            <input type="text" id="enable_code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" required>
+          </div>
+          <div class="form-actions left">
+            <button type="submit" class="btn btn-primary">Verify and turn on</button>
+          </div>
+        </form>
+      </div>
+      {% else %}
+      <p>Add a second step at sign-in with any TOTP authenticator app. You will get eight single-use recovery codes when you turn it on.</p>
+      <form method="post" action="{{ url_for('settings.totp_start') }}" class="inline-form">
+        {{ csrf() }}
+        <button type="submit" class="btn btn-primary">{{ icon('shield', 16) }} Set up two-factor</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card" id="sessions">
+      <div class="card-head">
+        <div>
+          <h2>Signed-in sessions</h2>
+          <p class="card-sub">Server-side sessions. Revoking one signs that device out immediately.</p>
+        </div>
+        {% if sessions|length > 1 %}
+        <form method="post" action="{{ url_for('settings.sessions_revoke_others') }}" class="inline-form" data-confirm="Sign out every other session?">
+          {{ csrf() }}
+          <button type="submit" class="btn btn-secondary btn-sm">Sign out others</button>
+        </form>
+        {% endif %}
+      </div>
+      <ul class="session-list">
+        {% for s in sessions %}
+        <li>
+          <div class="row-main">
+            <strong>{% if s.is_current %}<span class="pill pill-ok">This device</span> {% endif %}{{ s.ip or 'unknown IP' }}</strong>
+            <small class="ua" title="{{ s.user_agent }}">{{ s.user_agent|shorten(70) if s.user_agent else 'Unknown browser' }}</small>
+            <small>Seen {{ s.last_seen_at|ago }} · expires {{ s.expires_at|dt('datetime') }}</small>
+          </div>
+          {% if not s.is_current %}
+          <form method="post" action="{{ url_for('settings.session_revoke', sid=s.id) }}" class="inline-form" data-confirm="Sign this session out?">
+            {{ csrf() }}
+            <button type="submit" class="btn btn-ghost btn-sm">Revoke</button>
+          </form>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="card" id="data">
+      <div class="card-head">
+        <div>
+          <h2>Your data</h2>
+          <p class="card-sub">Everything OpenIncogni stores about you lives in this server's data folder.</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('settings.settings_export') }}" class="inline-form">
+        {{ csrf() }}
+        <button type="submit" class="btn btn-secondary">{{ icon('download', 16) }} Export account data (JSON)</button>
+      </form>
+      <p class="hint">The export includes identities, engine state, schedules, jobs, audit log and reply results. Mailbox passwords, API keys and your password hash are never included.</p>
+      <div class="divider"></div>
+      <h3>Recent account activity</h3>
+      {% if activity %}
+      <ul class="list-rows">
+        {% for a in activity[:8] %}
+        <li>
+          <div class="row-main">
+            <strong>{{ a.action|replace('_', ' ')|capitalize }}</strong>
+            <small>{% if a.identity_label %}{{ a.identity_label }} · {% endif %}{{ a.detail|shorten(80) }}{% if a.ip %} · {{ a.ip }}{% endif %}</small>
+          </div>
+          <span class="row-side">{{ a.created_at|ago }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No activity recorded yet.</p>
+      {% endif %}
+      <a class="link-more" href="{{ url_for('settings.settings_activity') }}">See full activity log {{ icon('arrow-right', 14) }}</a>
+    </section>
+
+    <section class="card danger-card" id="danger">
+      <div class="card-head">
+        <div>
+          <h2>Close this account</h2>
+          <p class="card-sub">Deletes your account, every identity, all engine folders, schedules, jobs, AI history and the audit log. This cannot be undone and no copy is kept.</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('settings.settings_delete') }}" class="form" data-confirm="Delete your account and every identity permanently? This cannot be undone.">
+        {{ csrf() }}
+        <div class="form-grid two">
+          <div class="field">
+            <label for="delete_confirm">Type <span class="mono">DELETE</span> in capitals</label>
+            <input type="text" id="delete_confirm" name="confirm" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="delete_account_password">Account password</label>
+            <input type="password" id="delete_account_password" name="password" autocomplete="current-password" required>
+          </div>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-danger">{{ icon('trash', 16) }} Close account</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

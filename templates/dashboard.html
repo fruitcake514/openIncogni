@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, bucket_donut, bucket_legend, bucket_bar, weekly_chart, empty_state with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="page-sub">Every identity you look after, in one place. Requests run in parallel and nothing is sent without your rules.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{{ url_for('views.identity_new') }}">{{ icon('plus', 17) }} New identity</a>
+  </div>
+</div>
+
+{% if not identities %}
+  <div class="card">
+    {{ empty_state('users', 'No identities yet',
+        'An identity holds one person\'s profile, broker list, letters, mailbox and schedule. Create one for yourself, a family member or a work profile to begin.',
+        url_for('views.identity_new'), 'Create your first identity') }}
+  </div>
+{% else %}
+
+{% if totals %}
+<section class="kpi-grid" aria-label="Portfolio totals">
+  <div class="kpi">
+    <span class="kpi-label">Requests sent</span>
+    <span class="kpi-value">{{ totals.sent_requests }}</span>
+    <span class="kpi-sub">{{ totals.total_requests }} prepared · {{ totals.letters_sent }} messages sent</span>
+  </div>
+  <div class="kpi kpi-resolved">
+    <span class="kpi-label">Closed</span>
+    <span class="kpi-value">{{ totals.resolved_count }}</span>
+    <span class="kpi-sub">{{ totals.completion_rate }}% of completed requests</span>
+  </div>
+  <div class="kpi kpi-waiting">
+    <span class="kpi-label">Waiting on brokers</span>
+    <span class="kpi-value">{{ totals.buckets.waiting }}</span>
+    <span class="kpi-sub">{{ totals.replied_requests }} answered so far</span>
+  </div>
+  <div class="kpi kpi-action">
+    <span class="kpi-label">Needs you</span>
+    <span class="kpi-value">{{ totals.needs_attention }}</span>
+    <span class="kpi-sub">{{ totals.buckets.action }} to action · {{ totals.buckets.refused }} refused</span>
+  </div>
+  <div class="kpi {% if totals.overdue %}kpi-alert{% endif %}">
+    <span class="kpi-label">Overdue follow-ups</span>
+    <span class="kpi-value">{{ totals.overdue }}</span>
+    <span class="kpi-sub">{{ totals.complaints_ready }} complaint(s) ready</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Queued to send</span>
+    <span class="kpi-value">{{ totals.queued_mail }}</span>
+    <span class="kpi-sub">{{ totals.forms_waiting }} form sheet(s) waiting</span>
+  </div>
+</section>
+
+<section class="grid-2 chart-row">
+  <div class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2>Sent over time</h2>
+        <p class="card-sub">First letters and follow-ups sent per week, last 12 weeks</p>
+      </div>
+      <div class="chart-legend">
+        <span><i class="swatch swatch-first"></i> First letters</span>
+        <span><i class="swatch swatch-follow"></i> Follow-ups</span>
+      </div>
+    </div>
+    {{ weekly_chart(totals.by_week) }}
+  </div>
+  <div class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2>Where requests stand</h2>
+        <p class="card-sub">All identities combined</p>
+      </div>
+    </div>
+    <div class="donut-wrap">
+      {{ bucket_donut(totals.buckets, bucket_meta) }}
+      {{ bucket_legend(totals.buckets, bucket_meta) }}
+    </div>
+    {% if totals.replies %}
+    <div class="reply-summary">
+      <span class="mini-label">Replies by meaning</span>
+      <div class="chip-row">
+        {% for kind, count in totals.replies.items() %}
+        <span class="chip">{{ kind|replace('_', ' ') }} <b>{{ count }}</b></span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section-block">
+  <div class="section-head-row">
+    <h2>Identities</h2>
+    <a class="link-more" href="{{ url_for('views.identity_new') }}">{{ icon('plus', 15) }} Add identity</a>
+  </div>
+  <div class="id-grid">
+    {% for item in identities %}
+    <article class="card id-card">
+      <div class="id-card-head">
+        {{ id_dot(item, 'lg') }}
+        <div class="id-card-title">
+          <h3><a href="{{ url_for('views.identity_overview', identity_id=item.id) }}">{{ item.label }}</a></h3>
+          <p>{% if item.profile %}{{ item.profile.name or 'Unnamed' }}{% if item.profile.email %} · {{ item.profile.email }}{% endif %}{% else %}Profile not set{% endif %}</p>
+        </div>
+        {% if item.paused %}<span class="pill pill-muted">Paused</span>{% endif %}
+      </div>
+
+      {% if item.error %}
+      <div class="inline-alert">{{ icon('alert', 16) }}<span>{{ item.error }}</span></div>
+      {% endif %}
+
+      {% if item.stats %}
+      {% set st = item.stats %}
+      {{ bucket_bar(st.buckets) }}
+      <div class="id-metrics">
+        <div><span>Sent</span><strong>{{ st.sent_requests }}</strong></div>
+        <div><span>Closed</span><strong>{{ st.resolved_count }}</strong></div>
+        <div><span>Waiting</span><strong>{{ st.buckets.waiting }}</strong></div>
+        <div><span>Needs you</span><strong>{{ st.buckets.action + st.buckets.refused }}</strong></div>
+        <div class="{% if st.overdue %}metric-alert{% endif %}"><span>Overdue</span><strong>{{ st.overdue }}</strong></div>
+      </div>
+      {% endif %}
+
+      {% if item.attention and (item.attention.forms_count or item.attention.overdue_count or item.attention.complaints_count or item.attention.queued_count) %}
+      <ul class="attention-list">
+        {% if item.attention.forms_count %}<li>{{ icon('form', 15) }} <span>{{ item.attention.forms_count }} form sheet(s) to submit</span></li>{% endif %}
+        {% if item.attention.overdue_count %}<li>{{ icon('clock', 15) }} <span>{{ item.attention.overdue_count }} follow-up(s) overdue</span></li>{% endif %}
+        {% if item.attention.complaints_count %}<li>{{ icon('scale', 15) }} <span>{{ item.attention.complaints_count }} complaint(s) ready</span></li>{% endif %}
+        {% if item.attention.queued_count %}<li>{{ icon('send', 15) }} <span>{{ item.attention.queued_count }} email(s) queued</span></li>{% endif %}
+      </ul>
+      {% endif %}
+
+      <div class="id-card-foot">
+        <div class="id-flags">
+          {% if item.auto_send %}<span class="pill pill-accent">Auto-send on</span>{% endif %}
+          {% if item.has_mailbox %}<span class="pill pill-ok">Mailbox</span>{% else %}<span class="pill pill-muted">No mailbox</span>{% endif %}
+        </div>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('views.identity_overview', identity_id=item.id) }}">Open {{ icon('arrow-right', 15) }}</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="grid-2 section-block">
+  <div class="card">
+    <div class="card-head">
+      <h2>Upcoming schedules</h2>
+      <a class="link-more" href="{{ url_for('automation.schedules') }}">Manage</a>
+    </div>
+    {% if upcoming_schedules %}
+    <ul class="list-rows">
+      {% for s in upcoming_schedules %}
+      <li>
+        <span class="id-dot" data-color="{{ s.identity_color }}"></span>
+        <div class="row-main">
+          <strong>{{ s.name }}</strong>
+          <small>{{ s.identity_label }} · <span class="mono">{{ s.cron }}</span></small>
+        </div>
+        <span class="row-side" title="{{ s.next_run_at|dt('datetime') if s.next_run_at else '' }}">{{ s.next_run_at|until }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No enabled schedules. Add one to run routines and mailbox checks automatically.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Active jobs</h2>
+      <a class="link-more" href="{{ url_for('automation.job_list') }}">History</a>
+    </div>
+    {% if active_jobs %}
+    <ul class="list-rows">
+      {% for job in active_jobs %}
+      <li>
+        <span class="id-dot" data-color="{{ job.identity_color or '#475569' }}"></span>
+        <div class="row-main">
+          <strong>{{ job_kinds[job.kind].label if job.kind in job_kinds else job.kind }} <span class="muted">#{{ job.id }}</span></strong>
+          <small>{{ job.identity_label or '—' }} · {{ job.status }}{% if job.attempts %} · attempt {{ job.attempts }}/{{ job.max_attempts }}{% endif %}</small>
+        </div>
+        <span class="row-side">{{ job.created_at|ago }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Nothing is running or queued. Schedules and manual runs show up here.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid-2 section-block">
+  <div class="card">
+    <div class="card-head">
+      <h2>Recent activity</h2>
+      <a class="link-more" href="{{ url_for('settings.settings_activity') }}">Full log</a>
+    </div>
+    {% if activity %}
+    <ul class="list-rows">
+      {% for a in activity %}
+      <li>
+        <div class="row-main">
+          <strong>{{ a.action|replace('_', ' ')|capitalize }}</strong>
+          <small>{% if a.identity_label %}{{ a.identity_label }} · {% endif %}{{ a.detail|shorten(80) }}</small>
+        </div>
+        <span class="row-side">{{ a.created_at|ago }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Activity appears here as you create identities and run jobs.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>AI assistant</h2>
+      {% if ai_enabled %}<span class="pill pill-ok">Connected</span>{% else %}<span class="pill pill-muted">Off</span>{% endif %}
+    </div>
+    {% if ai_enabled %}
+    <p>AI is set up. Open an identity's automation settings to choose whether it suggests readings for unclear replies, drafts answers, or applies confident ones automatically.</p>
+    {% else %}
+    <p>AI is optional and off by default. Point OpenIncogni at any OpenAI-compatible endpoint (or a local model) to get help reading unclear replies and drafting answers. The rules engine keeps working without it.</p>
+    {% endif %}
+    <div class="card-actions">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('settings.settings_ai') }}">{{ icon('bot', 15) }} AI settings</a>
+      {% if nav_pending_suggestions %}<a class="btn btn-ghost btn-sm" href="{{ url_for('automation.suggestion_list') }}">{{ nav_pending_suggestions }} suggestion(s) to review</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

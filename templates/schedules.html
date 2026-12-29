@@ -1,0 +1,247 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Schedules{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Schedules</h1>
+    <p class="page-sub">Cron-style routines for each identity. They are stored in the database, survive restarts, and leave a job history behind.</p>
+  </div>
+</div>
+
+{% if not identities %}
+<div class="card">{{ empty_state('users', 'No identities yet', 'Schedules belong to an identity. Create one first.', url_for('views.identity_new'), 'New identity') }}</div>
+{% else %}
+<div class="grid-2 form-layout">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>New schedule</h2>
+        <p class="card-sub">Five-field cron: minute, hour, day of month, month, day of week</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('automation.schedules') }}" class="form" autocomplete="off">
+      {{ csrf() }}
+      <div class="form-grid two">
+        <div class="field">
+          <label for="identity_id">Identity</label>
+          <select id="identity_id" name="identity_id" required data-kind-select="schedule">
+            {% for item in identities %}
+            <option value="{{ item.id }}" {% if chosen_identity == item.id %}selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="kind">Task</label>
+          <select id="kind" name="kind" required data-schedule-kind>
+            {% for key, info in job_kinds.items() %}
+            <option value="{{ key }}">{{ info.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="name">Name <span class="optional">optional</span></label>
+        <input type="text" id="name" name="name" maxlength="80" placeholder="e.g. Morning routine">
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label for="cron_preset">When</label>
+          <select id="cron_preset" name="cron_preset">
+            {% for label, expr in cron_presets %}
+            <option value="{{ expr }}">{{ label }} ({{ expr }})</option>
+            {% endfor %}
+            <option value="custom">Custom cron expression…</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cron_custom">Custom cron <span class="optional">used when “Custom” is selected</span></label>
+          <input type="text" id="cron_custom" name="cron_custom" placeholder="0 9 * * 1-5" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="timezone">Timezone</label>
+          <select id="timezone" name="timezone">
+            {% for tz in timezones %}<option value="{{ tz }}" {% if (current_user.timezone or 'UTC') == tz %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="max_attempts">Attempts before giving up</label>
+          <input type="number" id="max_attempts" name="max_attempts" min="1" max="10" value="3">
+        </div>
+        <div class="field">
+          <label for="retry_backoff_seconds">Retry backoff (seconds)</label>
+          <input type="number" id="retry_backoff_seconds" name="retry_backoff_seconds" min="30" max="86400" value="300">
+          <small class="hint">Failed runs retry after this delay, doubling each time up to the server's cap.</small>
+        </div>
+      </div>
+      <fieldset class="fieldset">
+        <legend>Task options</legend>
+        <div class="form-grid two">
+          <div class="field" data-option-for="routine prepare_letters prepare_forms send_queue">
+            <label for="opt_limit">Batch limit</label>
+            <input type="number" id="opt_limit" name="limit" min="1" max="500" placeholder="20">
+          </div>
+          <div class="field" data-option-for="routine">
+            <label for="opt_form_limit">Form sheet limit</label>
+            <input type="number" id="opt_form_limit" name="form_limit" min="1" max="200" placeholder="10">
+          </div>
+          <div class="field" data-option-for="prepare_letters prepare_forms">
+            <label for="opt_match">Only broker names containing</label>
+            <input type="text" id="opt_match" name="match" maxlength="120" placeholder="e.g. people">
+          </div>
+          <div class="field" data-option-for="prepare_letters prepare_forms">
+            <label for="opt_kind_filter">Only broker type</label>
+            <select id="opt_kind_filter" name="kind_filter">
+              <option value="">Any type</option>
+              {% for key, label in [('people-search','People search'), ('public-records','Public records'), ('marketing','Marketing'), ('advertising','Advertising'), ('location','Location'), ('work-contacts','Work contacts'), ('risk','Risk & credit'), ('health','Health'), ('platform','Platforms'), ('phone-company','Phone company'), ('other','Other')] %}
+              <option value="{{ key }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="check-grid">
+          <label class="check-row" data-option-for="prepare_letters"><input type="checkbox" name="everything" value="1"> <span>Write letters even for brokers outside the usual rules (everything)</span></label>
+          <label class="check-row" data-option-for="prepare_letters prepare_forms"><input type="checkbox" name="registered" value="1"> <span>Only government-registered brokers</span></label>
+          <label class="check-row" data-option-for="routine"><input type="checkbox" name="refresh" value="1" checked> <span>Refresh the live broker registry first</span></label>
+          <label class="check-row" data-option-for="routine"><input type="checkbox" name="read" value="1" checked> <span>Read replies from the mailbox</span></label>
+          <label class="check-row" data-option-for="routine"><input type="checkbox" name="send" value="1" checked> <span>Send queued mail (needs Automatic sending on the identity)</span></label>
+        </div>
+        <p class="hint" data-option-for="prepare_letters prepare_forms">Options that do not apply to the chosen task are ignored.</p>
+      </fieldset>
+      <div class="form-actions left">
+        <button type="submit" class="btn btn-primary">{{ icon('plus', 16) }} Create schedule</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>How schedules run</h2></div>
+      <ul class="plain-list">
+        <li>{{ icon('clock', 16) }} Due schedules queue a job, which a background worker picks up. If the server was off, a missed run happens once when it starts — not once per missed interval.</li>
+        <li>{{ icon('refresh', 16) }} A failed job is retried with exponential backoff until it succeeds or reaches its attempt limit. The error is kept on the job.</li>
+        <li>{{ icon('pause', 16) }} Paused identities are skipped by scheduled jobs. “Run now” still works when you click it.</li>
+        <li>{{ icon('shield', 16) }} Scheduled runs never accept the first-use letters warning for you, and only send when Automatic sending is enabled on the identity.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Filter</h2></div>
+      <div class="chip-row">
+        <a class="chip {{ 'chip-active' if not chosen_identity }}" href="{{ url_for('automation.schedules') }}">All identities</a>
+        {% for item in identities %}
+        <a class="chip {{ 'chip-active' if chosen_identity == item.id }}" href="{{ url_for('automation.schedules', identity=item.id) }}"><span class="id-dot" data-color="{{ item.color }}"></span> {{ item.label }}</a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="section-block">
+  <div class="section-head-row">
+    <h2>{{ 'Schedules' if not chosen_identity else 'Schedules for ' + (identities|selectattr('id', 'equalto', chosen_identity)|map(attribute='label')|first) }}</h2>
+    <span class="muted">{{ schedules|length }} schedule(s)</span>
+  </div>
+  {% if not schedules %}
+  <div class="card">{{ empty_state('calendar', 'No schedules here yet', 'Create one above, or open an identity to get its default daily routine and mailbox check.', url_for('views.identity_new'), 'New identity') }}</div>
+  {% endif %}
+  {% for s in schedules %}
+  <article class="card schedule-card" id="schedule-{{ s.id }}">
+    <div class="schedule-head">
+      <div class="schedule-title">
+        <span class="id-dot" data-color="{{ s.identity_color }}"></span>
+        <div>
+          <h3>{{ s.name }} <span class="pill {{ 'pill-ok' if s.enabled else 'pill-muted' }}">{{ 'Enabled' if s.enabled else 'Paused' }}</span></h3>
+          <p class="row-sub">{{ s.identity_label }} · {{ job_kinds[s.kind].label if s.kind in job_kinds else s.kind }} · <span class="mono">{{ s.cron }}</span> ({{ s.timezone }}) · {{ s.description }}</p>
+        </div>
+      </div>
+      <div class="action-row">
+        <form method="post" action="{{ url_for('automation.schedule_run', schedule_id=s.id) }}" class="inline-form">
+          {{ csrf() }}
+          <button type="submit" class="btn btn-primary btn-sm" {% if not s.enabled %}title="Run this schedule once now"{% endif %}>{{ icon('play', 14) }} Run now</button>
+        </form>
+        <form method="post" action="{{ url_for('automation.schedule_toggle', schedule_id=s.id) }}" class="inline-form">
+          {{ csrf() }}
+          <button type="submit" class="btn btn-secondary btn-sm">{{ icon('pause' if s.enabled else 'play', 14) }} {{ 'Pause' if s.enabled else 'Enable' }}</button>
+        </form>
+        <form method="post" action="{{ url_for('automation.schedule_delete', schedule_id=s.id) }}" class="inline-form" data-confirm="Delete schedule “{{ s.name }}”? Jobs it already queued are not removed.">
+          {{ csrf() }}
+          <button type="submit" class="btn btn-ghost btn-sm">{{ icon('trash', 14) }} Delete</button>
+        </form>
+      </div>
+    </div>
+    <dl class="meta-grid compact">
+      <div><dt>Last run</dt><dd>{{ s.last_run_at|dt('datetime') if s.last_run_at else 'Never' }}{% if s.last_job_id %} · <a href="{{ url_for('automation.job_list', identity=s.identity_id) }}">job #{{ s.last_job_id }}</a>{% endif %}</dd></div>
+      <div><dt>Next run</dt><dd>{{ s.next_run_at|dt('datetime') if s.next_run_at and s.enabled else '—' }} {% if s.enabled and s.next_run_at %}<small>({{ s.next_run_at|until }})</small>{% endif %}</dd></div>
+      <div><dt>Retries</dt><dd>{{ s.max_attempts }} attempt(s), backoff {{ s.retry_backoff_seconds }}s</dd></div>
+      <div><dt>Options</dt><dd>{% if s.options %}<span class="mono">{{ s.options }}</span>{% else %}default{% endif %}</dd></div>
+    </dl>
+    <details class="details">
+      <summary>Edit schedule</summary>
+      <form method="post" action="{{ url_for('automation.schedule_update', schedule_id=s.id) }}" class="form" autocomplete="off">
+        {{ csrf() }}
+        <div class="form-grid three">
+          <div class="field">
+            <label for="name-{{ s.id }}">Name</label>
+            <input type="text" id="name-{{ s.id }}" name="name" value="{{ s.name }}" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label for="cron-{{ s.id }}">Cron expression</label>
+            <input type="text" id="cron-{{ s.id }}" name="cron_custom" value="{{ s.cron }}" maxlength="120" required>
+            <small class="hint">{{ s.description }}</small>
+          </div>
+          <div class="field">
+            <label for="timezone-{{ s.id }}">Timezone</label>
+            <select id="timezone-{{ s.id }}" name="timezone">
+              {% for tz in timezones %}<option value="{{ tz }}" {% if s.timezone == tz %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="attempts-{{ s.id }}">Attempts</label>
+            <input type="number" id="attempts-{{ s.id }}" name="max_attempts" min="1" max="10" value="{{ s.max_attempts }}">
+          </div>
+          <div class="field">
+            <label for="backoff-{{ s.id }}">Backoff (seconds)</label>
+            <input type="number" id="backoff-{{ s.id }}" name="retry_backoff_seconds" min="30" max="86400" value="{{ s.retry_backoff_seconds }}">
+          </div>
+          {% if 'limit' in job_kinds[s.kind].options %}
+          <div class="field">
+            <label for="limit-{{ s.id }}">Batch limit</label>
+            <input type="number" id="limit-{{ s.id }}" name="limit" min="1" max="500" value="{{ s.options.get('limit', '') }}">
+          </div>
+          {% endif %}
+          {% if 'form_limit' in job_kinds[s.kind].options %}
+          <div class="field">
+            <label for="flimit-{{ s.id }}">Form sheet limit</label>
+            <input type="number" id="flimit-{{ s.id }}" name="form_limit" min="1" max="200" value="{{ s.options.get('form_limit', '') }}">
+          </div>
+          {% endif %}
+          {% if 'match' in job_kinds[s.kind].options %}
+          <div class="field">
+            <label for="match-{{ s.id }}">Name contains</label>
+            <input type="text" id="match-{{ s.id }}" name="match" value="{{ s.options.get('match', '') }}" maxlength="120">
+          </div>
+          {% endif %}
+          {% if 'kind' in job_kinds[s.kind].options %}
+          <div class="field">
+            <label for="kindfilter-{{ s.id }}">Broker type</label>
+            <input type="text" id="kindfilter-{{ s.id }}" name="kind_filter" value="{{ s.options.get('kind', '') }}" maxlength="40" placeholder="e.g. people-search">
+          </div>
+          {% endif %}
+        </div>
+        <div class="check-grid">
+          {% if 'everything' in job_kinds[s.kind].options %}<label class="check-row"><input type="checkbox" name="everything" value="1" {% if s.options.get('everything') %}checked{% endif %}> <span>Everything</span></label>{% endif %}
+          {% if 'registered' in job_kinds[s.kind].options %}<label class="check-row"><input type="checkbox" name="registered" value="1" {% if s.options.get('registered') %}checked{% endif %}> <span>Registered only</span></label>{% endif %}
+          {% if 'refresh' in job_kinds[s.kind].options %}<label class="check-row"><input type="checkbox" name="refresh" value="1" {% if s.options.get('refresh') %}checked{% endif %}> <span>Refresh registry</span></label>{% endif %}
+          {% if 'read' in job_kinds[s.kind].options %}<label class="check-row"><input type="checkbox" name="read" value="1" {% if s.options.get('read') %}checked{% endif %}> <span>Read replies</span></label>{% endif %}
+          {% if 'send' in job_kinds[s.kind].options %}<label class="check-row"><input type="checkbox" name="send" value="1" {% if s.options.get('send') %}checked{% endif %}> <span>Send queued mail</span></label>{% endif %}
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
+        </div>
+      </form>
+    </details>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

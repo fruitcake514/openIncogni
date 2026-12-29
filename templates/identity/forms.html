@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Forms · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <span>Forms</span></nav>
+      <h1>Web forms</h1>
+      <p class="page-sub">Some brokers only accept removal requests through their own form. These sheets give you exactly what to enter, and nothing more.</p>
+    </div>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+
+<div class="inline-alert inline-alert-warn">
+  {{ icon('shield', 18) }}
+  <div>
+    <strong>Before you fill in a form</strong>
+    <p>Never upload a photo or scan of your ID, and do not invent details that are not yours — a made-up phone number or birth date can look like fraud. If a form demands a document, use <em>No ID — continue by email</em>: the engine changes course and continues the request by email or post.</p>
+  </div>
+</div>
+
+{% if not state %}
+<div class="card">{{ empty_state('user', 'Set up the profile first', 'Form sheets are filled from the identity profile.', url_for('views.identity_profile', identity_id=identity.id), 'Set up profile') }}</div>
+{% elif not forms %}
+<div class="card">
+  {{ empty_state('form', 'No forms waiting', 'When a broker replies that you must use their web form, or a routine writes a form sheet, it appears here with the details to enter.', url_for('views.identity_brokers', identity_id=identity.id), 'Browse brokers') }}
+</div>
+{% else %}
+<section class="form-sheet-list">
+  {% for f in forms %}
+  <article class="card form-sheet" id="form-{{ f.ref }}">
+    <div class="card-head">
+      <div>
+        <h2>{{ f.broker }} {% if f.regional %}<span class="pill pill-muted">Regional</span>{% endif %}</h2>
+        <p class="card-sub">
+          <a class="ref-link mono" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=f.ref) }}">{{ f.ref }}</a>
+          {% if f.email %} · <span class="mono">{{ f.email }}</span>{% endif %}
+          {% if f.sent %} · <span class="pill pill-info">Follow-up queued</span>{% endif %}
+        </p>
+      </div>
+      <div class="action-row">
+        {% if f.link %}
+        <a class="btn btn-primary btn-sm" href="{{ f.link }}" target="_blank" rel="noopener noreferrer nofollow">{{ icon('external', 15) }} Open the form</a>
+        {% endif %}
+        <button type="button" class="btn btn-secondary btn-sm" data-copy-target="#form-body-{{ loop.index }}">{{ icon('copy', 15) }} Copy request text</button>
+      </div>
+    </div>
+
+    {% if f.link %}
+    <p class="row-sub">Form address: <a href="{{ f.link }}" target="_blank" rel="noopener noreferrer nofollow">{{ f.link }}</a></p>
+    {% else %}
+    <div class="inline-alert inline-alert-info">{{ icon('info', 16) }}<span>No direct form link was found. Open the broker's website or privacy page and look for an opt-out or privacy request form.</span></div>
+    {% endif %}
+
+    {% if f.instructions %}
+    <div class="instruction-box">
+      <h3>{{ icon('info', 16) }} How this form works</h3>
+      <p>{{ f.instructions }}</p>
+    </div>
+    {% endif %}
+
+    {% if f.note %}
+    <div class="inline-alert {{ 'inline-alert-warn' if f.hold_copy else 'inline-alert-info' }}">{{ icon('info', 16) }}<span>{{ f.note }}</span></div>
+    {% endif %}
+
+    <div class="sheet-grid">
+      <div class="sheet-block">
+        <h3>{{ icon('user', 16) }} Details to enter</h3>
+        {% if f.hold_copy %}
+        <p class="muted">Do not submit this form. {{ f.note or 'The check found a problem with the form.' }}</p>
+        {% elif f.enter %}
+        <dl class="copy-fields">
+          {% if f.enter.name %}
+          <div><dt>Full name</dt><dd><span id="enter-name-{{ loop.index }}">{{ f.enter.name }}</span><button type="button" class="icon-btn tiny" data-copy-target="#enter-name-{{ loop.index }}" aria-label="Copy name">{{ icon('copy', 14) }}</button></dd></div>
+          {% endif %}
+          {% if f.enter.emails %}
+          {% for email in f.enter.emails %}
+          <div><dt>Email{% if not loop.first %} (alternate){% endif %}</dt><dd><span class="mono" id="enter-email-{{ loop.index }}-{{ loop.index0 }}">{{ email }}</span><button type="button" class="icon-btn tiny" data-copy-target="#enter-email-{{ loop.index }}-{{ loop.index0 }}" aria-label="Copy email">{{ icon('copy', 14) }}</button></dd></div>
+          {% endfor %}
+          {% endif %}
+          {% if f.enter.city %}<div><dt>City</dt><dd><span id="enter-city-{{ loop.index }}">{{ f.enter.city }}</span><button type="button" class="icon-btn tiny" data-copy-target="#enter-city-{{ loop.index }}" aria-label="Copy city">{{ icon('copy', 14) }}</button></dd></div>{% endif %}
+          {% if f.enter.region %}<div><dt>State / region</dt><dd><span id="enter-region-{{ loop.index }}">{{ f.enter.region }}</span><button type="button" class="icon-btn tiny" data-copy-target="#enter-region-{{ loop.index }}" aria-label="Copy region">{{ icon('copy', 14) }}</button></dd></div>{% endif %}
+          {% if f.enter.country %}<div><dt>Country</dt><dd><span id="enter-country-{{ loop.index }}">{{ f.enter.country }}</span><button type="button" class="icon-btn tiny" data-copy-target="#enter-country-{{ loop.index }}" aria-label="Copy country">{{ icon('copy', 14) }}</button></dd></div>{% endif %}
+          {% if f.enter.note %}<div><dt>Note</dt><dd>{{ f.enter.note }}</dd></div>{% endif %}
+        </dl>
+        {% else %}
+        <p class="muted">Enter your details directly on the provider's own page.</p>
+        {% endif %}
+      </div>
+
+      {% if f.body %}
+      <div class="sheet-block">
+        <h3>{{ icon('file', 16) }} Request text</h3>
+        {% if f.subject %}<p class="row-sub">Subject / reference: <strong>{{ f.subject }}</strong></p>{% endif %}
+        <details class="details" open>
+          <summary>Text to paste into the form's message box</summary>
+          <pre class="letter-body" id="form-body-{{ loop.index }}">{{ f.body }}</pre>
+        </details>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if f.regional %}
+    <div class="inline-alert inline-alert-info">{{ icon('scale', 16) }}<span>This broker is on a regional list. The law that applies is the one named in the request text; keep the form's own wording where possible.</span></div>
+    {% endif %}
+
+    <div class="form-actions left wrap">
+      {% if not f.hold_copy %}
+      <form method="post" action="{{ url_for('views.identity_forms', identity_id=identity.id) }}" class="inline-form" data-confirm="Confirm you submitted this broker's form with the details above?">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="submitted">
+        <input type="hidden" name="ref" value="{{ f.ref }}">
+        <button type="submit" class="btn btn-primary">{{ icon('check', 16) }} Mark submitted</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('views.identity_forms', identity_id=identity.id) }}" class="inline-form" data-confirm="Record that this form demands an ID document? The request continues by email instead.">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="noid">
+        <input type="hidden" name="ref" value="{{ f.ref }}">
+        <button type="submit" class="btn btn-secondary">{{ icon('shield', 16) }} No ID — continue by email</button>
+      </form>
+      <form method="post" action="{{ url_for('views.identity_forms', identity_id=identity.id) }}" class="inline-form">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="broken">
+        <input type="hidden" name="ref" value="{{ f.ref }}">
+        <button type="submit" class="btn btn-ghost">Form is broken</button>
+      </form>
+      <form method="post" action="{{ url_for('views.identity_forms', identity_id=identity.id) }}" class="inline-form">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="details">
+        <input type="hidden" name="ref" value="{{ f.ref }}">
+        <button type="submit" class="btn btn-ghost">Decline extra details</button>
+      </form>
+      <a class="btn btn-ghost" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=f.ref) }}#form">Open request</a>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

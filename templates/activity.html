@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}Activity log{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('settings.settings_account') }}">Account &amp; security</a> / <span>Activity</span></nav>
+    <h1>Activity log</h1>
+    <p class="page-sub">Sign-ins, security changes, schedule runs, sends and reply actions recorded for your account. {{ total }} entries.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('settings.settings_account') }}">← Account settings</a>
+  </div>
+</div>
+
+{% if activity %}
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>When</th><th>Action</th><th>Identity</th><th>Detail</th><th>IP</th></tr>
+      </thead>
+      <tbody>
+        {% for a in activity %}
+        <tr>
+          <td><span class="cell-main">{{ a.created_at|dt('short') }}</span><div class="row-sub">{{ a.created_at|ago }}</div></td>
+          <td><span class="pill pill-muted">{{ a.action|replace('_', ' ') }}</span></td>
+          <td>{% if a.identity_label %}{{ a.identity_label }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td>{{ a.detail|shorten(140) }}</td>
+          <td class="mono small">{{ a.ip or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="pagination" aria-label="Activity pages">
+    {% if current_page > 1 %}<a class="btn btn-ghost btn-sm" href="{{ url_for('settings.settings_activity', page=current_page - 1) }}">← Newer</a>{% endif %}
+    <span>Page {{ current_page }} of {{ pages }}</span>
+    {% if current_page < pages %}<a class="btn btn-ghost btn-sm" href="{{ url_for('settings.settings_activity', page=current_page + 1) }}">Older →</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted">No activity has been recorded yet.</p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot with context %}
+{% block title %}Profile · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <span>Profile</span></nav>
+      <h1>Profile</h1>
+      <p class="page-sub">The details letters are written for. Changing them rewrites unsent letters so nothing goes out with old information.</p>
+    </div>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+
+<div class="grid-2 form-layout">
+  <form method="post" action="{{ url_for('views.identity_profile', identity_id=identity.id) }}" class="form card" autocomplete="off">
+    {{ csrf() }}
+    <div class="card-head">
+      <h2>Personal details</h2>
+      <p class="card-sub">Use your legal name and an email address you control.</p>
+    </div>
+    <div class="form-grid two">
+      <div class="field">
+        <label for="name">Full legal name</label>
+        <input type="text" id="name" name="name" value="{{ form.name }}" maxlength="120" autocomplete="name" required>
+      </div>
+      <div class="field">
+        <label for="email">Primary email</label>
+        <input type="email" id="email" name="email" value="{{ form.email }}" maxlength="254" autocomplete="email" required>
+        <small class="hint">Changing this also moves the configured mailbox to the new address.</small>
+      </div>
+      <div class="field">
+        <label for="city">City</label>
+        <input type="text" id="city" name="city" value="{{ form.city }}" maxlength="120" autocomplete="address-level2">
+      </div>
+      <div class="field">
+        <label for="region">State / province / region</label>
+        <input type="text" id="region" name="region" value="{{ form.region }}" maxlength="120" autocomplete="address-level1">
+      </div>
+      <div class="field">
+        <label for="country">Country</label>
+        <input type="text" id="country" name="country" value="{{ form.country }}" maxlength="120" autocomplete="country-name">
+      </div>
+      <div class="field">
+        <label for="place">Privacy law region <span class="optional">optional</span></label>
+        <select id="place" name="place">
+          <option value="">Automatic (from country / region)</option>
+          {% for key, name in places %}
+          <option value="{{ key }}" {% if form.place == key %}selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+        <small class="hint">Only for regional campaigns such as California's Delete Act. Leaving this empty uses the general laws for your country.</small>
+      </div>
+    </div>
+    <div class="field">
+      <label for="email2">Additional email addresses <span class="optional">optional</span></label>
+      <input type="text" id="email2" name="email2" value="{{ form.email2 }}" maxlength="500" placeholder="old.address@example.com, other@example.com">
+      <small class="hint">Old or secondary addresses brokers may know you by, separated by commas.</small>
+    </div>
+    <label class="check-row align-top">
+      <input type="checkbox" name="reply_only" value="1" {% if form.reply_only %}checked{% endif %}>
+      <span><strong>Reply only</strong><br><small>Do not write to brokers that merely might hold data; write only to those that already have a record matching this profile or wrote to you.</small></span>
+    </label>
+    <details class="details">
+      <summary>Advanced aliases and domains <span class="optional">optional</span></summary>
+      <div class="form-grid two">
+        <div class="field">
+          <label for="alias_domain">Email alias domain</label>
+          <input type="text" id="alias_domain" name="alias_domain" value="{{ form.alias_domain }}" maxlength="200" placeholder="alias.example.com">
+          <small class="hint">If you give each broker a different address at your own domain, the engine uses it when writing.</small>
+        </div>
+        <div class="field">
+          <label for="own_domain">Domain you own</label>
+          <input type="text" id="own_domain" name="own_domain" value="{{ form.own_domain }}" maxlength="200" placeholder="example.com">
+          <small class="hint">Brokers that already hold your domain are treated as known records.</small>
+        </div>
+      </div>
+    </details>
+    <div class="form-actions left">
+      <button type="submit" class="btn btn-primary">{{ icon('check', 16) }} Save profile</button>
+      <a class="btn btn-ghost" href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">Back to overview</a>
+    </div>
+  </form>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Letter language</h2>
+          <p class="card-sub">German first letters are available for the EU, Austria, the Netherlands, Sweden and France.</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('views.identity_language', identity_id=identity.id) }}" class="form">
+        {{ csrf() }}
+        <div class="field">
+          <label for="language">First letters are written in</label>
+          <select id="language" name="language">
+            <option value="" {% if not (form.language == 'de') %}selected{% endif %}>English</option>
+            <option value="de" {% if form.language == 'de' %}selected{% endif %}>German (Deutsch)</option>
+          </select>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-secondary">Save language</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Where these details go</h2></div>
+      <ul class="plain-list">
+        <li>{{ icon('send', 16) }} Into every first letter and follow-up written for you</li>
+        <li>{{ icon('form', 16) }} Into web form sheets on the Forms page</li>
+        <li>{{ icon('inbox', 16) }} Into reply matching, so brokers' answers are linked to your request</li>
+        <li>{{ icon('shield', 16) }} Nowhere else — letters are sent only through your own mailbox</li>
+      </ul>
+      <div class="inline-alert inline-alert-info">{{ icon('info', 16) }}<span>OpenIncogni is a self-hosted tool. Details stay in your identity folder on this server.</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

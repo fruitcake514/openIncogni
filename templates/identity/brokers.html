@@ -1,0 +1,262 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Brokers · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <span>Brokers</span></nav>
+      <h1>Brokers</h1>
+      <p class="page-sub">The data brokers on this identity's list. Skip anyone you do not want contacted, correct wrong contact details, or add a broker of your own.</p>
+    </div>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+
+{% if rows %}
+<div class="card filter-card">
+  <form method="get" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="filter-form">
+    <div class="field grow">
+      <label for="q">Search</label>
+      <input type="search" id="q" name="q" value="{{ filters.q }}" placeholder="Broker name or website">
+    </div>
+    <div class="field">
+      <label for="kind">Type</label>
+      <select id="kind" name="kind">
+        <option value="">Any type</option>
+        {% for key, label in kinds_list %}
+        <option value="{{ key }}" {% if filters.kind == key %}selected{% endif %}>{{ key.replace('-', ' ')|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="way">Contact method</label>
+      <select id="way" name="way">
+        <option value="">Any method</option>
+        {% for key, label in optouts.items() %}
+        <option value="{{ key }}" {% if filters.way == key %}selected{% endif %}>{{ key|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">Any status</option>
+        {% for key, label in [('ready', 'Ready to contact'), ('asked', 'Already asked'), ('skipped', 'Skipped by you'), ('registry', 'Not on a registry'), ('business', 'Work contacts (off)'), ('app', 'Platforms & apps'), ('manual', 'Do it yourself')] %}
+        <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <label class="check-row compact">
+      <input type="checkbox" name="registered" value="1" {% if filters.registered %}checked{% endif %}>
+      <span>Government registry only</span>
+    </label>
+    <button type="submit" class="btn btn-secondary">{{ icon('search', 16) }} Filter</button>
+    <a class="btn btn-ghost" href="{{ url_for('views.identity_brokers', identity_id=identity.id) }}">Reset</a>
+  </form>
+  <div class="filter-meta">
+    <span><strong>{{ rows.total }}</strong> broker(s) match</span>
+    {% if registered_mode %}<span class="pill pill-info">Registered-brokers-only mode is on in Contact preferences</span>{% endif %}
+    {% if business_on %}<span class="pill pill-info">Work-contact brokers included</span>{% endif %}
+    {% if apps_avoided %}<span class="pill pill-muted">Platform emails turned off</span>{% endif %}
+  </div>
+</div>
+
+{% if rows.rows %}
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Broker</th>
+          <th>Type &amp; method</th>
+          <th>Status</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows.rows %}
+        <tr id="broker-{{ row.key }}">
+          <td>
+            <strong>{{ row.name }}</strong>
+            {% if row.registered %}<span class="pill pill-info" title="Appears on a government data broker registry">Registry</span>{% endif %}
+            {% if row.regional %}<span class="pill pill-muted">Regional</span>{% endif %}
+            {% if row.business %}<span class="pill pill-muted">Work contacts</span>{% endif %}
+            <div class="row-sub">
+              {% if row.email %}<span class="mono">{{ row.email }}</span>{% else %}<span class="muted">No email on file</span>{% endif %}
+              {% if row.website %} · <a href="{{ row.website }}" target="_blank" rel="noopener noreferrer nofollow">Website {{ icon('external', 12) }}</a>{% endif %}
+              {% if row.rights_url and row.rights_url != row.website %} · <a href="{{ row.rights_url }}" target="_blank" rel="noopener noreferrer nofollow">Privacy page {{ icon('external', 12) }}</a>{% endif %}
+            </div>
+            {% if row.letters %}
+            <div class="row-sub">
+              Requests:
+              {% for l in row.letters %}
+              <a class="ref-link mono" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=l.ref) }}">{{ l.ref }}</a><span class="muted">({{ l.sent and 'sent ' + l.date or l.state|replace('_', ' ') }})</span>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </div>
+            {% endif %}
+          </td>
+          <td>
+            <span class="cell-main">{{ row.type_label }}</span>
+            <div class="row-sub">{{ row.optout_labels|join(', ') }}</div>
+            {% if row.source %}<div class="row-sub muted">Source: {{ row.source|shorten(40) }}</div>{% endif %}
+          </td>
+          <td>
+            <span class="status-pill status-{{ row.status_key }}">{{ row.status }}</span>
+          </td>
+          <td class="right">
+            <div class="action-row">
+              {% if row.can_write %}
+              <form method="post" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="inline-form">
+                {{ csrf() }}
+                <input type="hidden" name="action" value="prepare">
+                <input type="hidden" name="key" value="{{ row.key }}">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="btn btn-secondary btn-sm" title="Write a first letter for this broker">Write letter</button>
+              </form>
+              {% if 'form' in row.optout %}
+              <form method="post" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="inline-form">
+                {{ csrf() }}
+                <input type="hidden" name="action" value="prepare">
+                <input type="hidden" name="key" value="{{ row.key }}">
+                <input type="hidden" name="form" value="1">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="btn btn-ghost btn-sm" title="Write a web form sheet for this broker">Form sheet</button>
+              </form>
+              {% endif %}
+              {% endif %}
+              {% if row.status_key == 'skipped' %}
+              <form method="post" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="inline-form">
+                {{ csrf() }}
+                <input type="hidden" name="action" value="skip">
+                <input type="hidden" name="match" value="{{ row.name }}">
+                <input type="hidden" name="undo" value="1">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="btn btn-ghost btn-sm">Restore</button>
+              </form>
+              {% else %}
+              <form method="post" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="inline-form" data-confirm="Skip {{ row.name }}? It will not be contacted for this identity.">
+                {{ csrf() }}
+                <input type="hidden" name="action" value="skip">
+                <input type="hidden" name="match" value="{{ row.name }}">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="btn btn-ghost btn-sm">Skip</button>
+              </form>
+              {% endif %}
+              <details class="inline-details">
+                <summary class="btn btn-ghost btn-sm">Fix</summary>
+                <form method="post" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="popover-form">
+                  {{ csrf() }}
+                  <input type="hidden" name="action" value="fix">
+                  <input type="hidden" name="match" value="{{ row.name }}">
+                  <input type="hidden" name="next" value="{{ request.full_path }}#broker-{{ row.key }}">
+                  <label for="fix-email-{{ row.key }}">Correct email</label>
+                  <input type="email" id="fix-email-{{ row.key }}" name="email" value="{{ row.email }}" placeholder="privacy@example.com">
+                  <label for="fix-page-{{ row.key }}">or correct privacy page URL</label>
+                  <input type="url" id="fix-page-{{ row.key }}" name="page" placeholder="https://example.com/privacy">
+                  <button type="submit" class="btn btn-secondary btn-sm">Save correction</button>
+                </form>
+              </details>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if rows.pages > 1 %}
+  <nav class="pagination" aria-label="Broker pages">
+    {% if rows.page > 1 %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('views.identity_brokers', identity_id=identity.id, page=rows.page - 1, q=filters.q or None, kind=filters.kind or None, way=filters.way or None, status=filters.status or None, registered='1' if filters.registered else None) }}">← Previous</a>
+    {% endif %}
+    <span>Page {{ rows.page }} of {{ rows.pages }}</span>
+    {% if rows.page < rows.pages %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('views.identity_brokers', identity_id=identity.id, page=rows.page + 1, q=filters.q or None, kind=filters.kind or None, way=filters.way or None, status=filters.status or None, registered='1' if filters.registered else None) }}">Next →</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  {{ empty_state('search', 'No brokers match these filters', 'Try a different search, clear the filters, or add a broker of your own below.', url_for('views.identity_brokers', identity_id=identity.id), 'Clear filters') }}
+</div>
+{% endif %}
+
+{% if rows.self_service %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Do it yourself: device &amp; browser settings</h2>
+      <p class="card-sub">These places match you by a cookie or device ID rather than by name, so no letter can reach them. Change the setting on their own page.</p>
+    </div>
+  </div>
+  <ul class="list-rows">
+    {% for item in rows.self_service %}
+    <li>
+      <div class="row-main">
+        <strong>{{ item.name }}</strong>
+        <small>{{ item.type_label if item.type_label else 'Device setting' }}{% if item.optout_labels %} · {{ item.optout_labels|join(', ') }}{% endif %}</small>
+      </div>
+      <span class="row-side">
+        {% if item.rights_url %}<a href="{{ item.rights_url }}" target="_blank" rel="noopener noreferrer nofollow">Open page {{ icon('external', 12) }}</a>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% else %}
+<div class="card">
+  {{ empty_state('globe', 'No broker list yet', 'Save the identity profile first to load the bundled broker list.', url_for('views.identity_profile', identity_id=identity.id), 'Set up profile') }}
+</div>
+{% endif %}
+
+<div class="grid-2 section-block">
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2>Add a broker of your own</h2>
+        <p class="card-sub">Someone not on the bundled list. They will be added to this identity only and can receive a request like any other broker.</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('views.identity_brokers', identity_id=identity.id) }}" class="form">
+      {{ csrf() }}
+      <input type="hidden" name="action" value="add">
+      <input type="hidden" name="next" value="{{ url_for('views.identity_brokers', identity_id=identity.id) }}">
+      <div class="field">
+        <label for="add-name">Broker name</label>
+        <input type="text" id="add-name" name="name" maxlength="160" placeholder="Example Data Co" required>
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label for="add-email">Privacy email</label>
+          <input type="email" id="add-email" name="email" maxlength="254" placeholder="privacy@example.com" required>
+        </div>
+        <div class="field">
+          <label for="add-website">Website <span class="optional">optional</span></label>
+          <input type="url" id="add-website" name="website" maxlength="300" placeholder="https://example.com">
+        </div>
+      </div>
+      <div class="form-actions left">
+        <button type="submit" class="btn btn-primary">{{ icon('plus', 16) }} Add broker</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>How the list works</h2></div>
+    <ul class="plain-list">
+      <li>{{ icon('globe', 16) }} The bundled list ships with the MIT-licensed engine and is loaded offline. Run “Refresh registry” from the overview to pull the live California registry.</li>
+      <li>{{ icon('file', 16) }} “Write letter” creates one request for that broker and puts it in the Send queue; nothing is written to brokers marked skipped or already asked.</li>
+      <li>{{ icon('form', 16) }} Brokers that only accept a web form get a form sheet on the Forms page with the details to enter.</li>
+      <li>{{ icon('edit', 16) }} “Fix” saves a corrected email or privacy page for this identity only, and is remembered when the registry refreshes.</li>
+      <li>{{ icon('users', 16) }} Contact preferences on the overview let you include work-contact sellers or limit the list to government registries.</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}

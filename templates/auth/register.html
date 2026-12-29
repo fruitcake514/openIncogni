@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}Create account{% endblock %}
+{% block public_content %}
+<div class="auth-wrap">
+  <div class="auth-card auth-card-wide">
+    {% if closed %}
+    <div class="auth-head">
+      <span class="auth-icon">{{ icon('lock', 22) }}</span>
+      <h1>Registration is closed</h1>
+      <p>This server is not accepting new accounts right now. If you already have an account, sign in instead.</p>
+    </div>
+    <a class="btn btn-primary btn-block" href="{{ url_for('auth.login') }}">Go to sign in</a>
+    {% else %}
+    <div class="auth-head">
+      <span class="auth-icon">{{ icon('shield', 22) }}</span>
+      <h1>Create your account</h1>
+      <p>One account manages as many identities as you need. The first account becomes the administrator.</p>
+    </div>
+    <form method="post" action="{{ url_for('auth.register') }}" class="form" novalidate>
+      {{ csrf() }}
+      <div class="form-grid two">
+        <div class="field">
+          <label for="display_name">Display name</label>
+          <input type="text" id="display_name" name="display_name" value="{{ form.get('display_name', '') }}" maxlength="80" autocomplete="name" required autofocus>
+        </div>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input type="email" id="email" name="email" value="{{ form.get('email', '') }}" maxlength="254" autocomplete="email" required>
+          <small class="hint">Used only to sign in. Identities can use other addresses.</small>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" minlength="10" autocomplete="new-password" required data-strength="password-strength">
+          <div class="strength" id="password-strength" aria-live="polite"><span class="strength-bar"><i></i></span><small>At least 10 characters. A passphrase of a few unrelated words works well.</small></div>
+        </div>
+        <div class="field">
+          <label for="confirm">Confirm password</label>
+          <input type="password" id="confirm" name="confirm" minlength="10" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="timezone">Timezone</label>
+          <select id="timezone" name="timezone">
+            {% for tz in timezones %}<option value="{{ tz }}" {% if form.get('timezone', 'UTC') == tz %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+          </select>
+          <small class="hint">Used for schedule times and dates.</small>
+        </div>
+      </div>
+      <label class="check-row align-top">
+        <input type="checkbox" name="agree" value="1" {% if form.get('agree') %}checked{% endif %} required>
+        <span>I understand that OpenIncogni prepares and sends privacy requests on my behalf, that the letters are
+          templates rather than legal advice, and that I am responsible for the requests I send.</span>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block btn-lg">Create account</button>
+    </form>
+    <div class="auth-foot">
+      Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

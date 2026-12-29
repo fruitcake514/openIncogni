@@ -1,0 +1,10 @@
+services:
+  openincogni:
+    build: .
+    ports:
+      - "5000:5000"
+    volumes:
+      - openincogni_data:/data
+
+volumes:
+  openincogni_data:

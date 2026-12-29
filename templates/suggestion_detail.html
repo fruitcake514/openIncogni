@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot with context %}
+{% block title %}Suggestion #{{ suggestion.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('automation.suggestion_list') }}">AI suggestions</a> / <span>#{{ suggestion.id }}</span></nav>
+      <h1>{{ suggestion.broker_name or suggestion.ref or 'Suggestion' }}</h1>
+      <p class="page-sub">
+        {{ identity.label }}
+        {% if suggestion.ref %} · <a class="ref-link mono" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=suggestion.ref) }}">{{ suggestion.ref }}</a>{% endif %}
+        · <span class="pill pill-{{ 'ok' if suggestion.status == 'applied' else ('muted' if suggestion.status == 'dismissed' else 'accent') }}">{{ suggestion.status }}</span>
+      </p>
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('automation.suggestion_list') }}">← All suggestions</a>
+    {% if suggestion.ref %}<a class="btn btn-secondary" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=suggestion.ref) }}#replies">Open request</a>{% endif %}
+  </div>
+</div>
+
+{% if not ai_available %}
+<div class="inline-alert inline-alert-warn">{{ icon('alert', 16) }}<span>AI is currently turned off or not configured. You can still apply or dismiss this saved suggestion.</span></div>
+{% endif %}
+
+<div class="grid-2 form-layout">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>What the broker wrote</h2>
+          <p class="card-sub">{% if suggestion.sender %}From {{ suggestion.sender }} · {% endif %}{{ suggestion.created_at|dt('datetime') }}</p>
+        </div>
+      </div>
+      <pre class="letter-body">{{ suggestion.reply_text }}</pre>
+    </section>
+
+    {% if suggestion.draft_body %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Proposed draft answer</h2>
+          <p class="card-sub">Validated by the safety filter: no ID documents, SSNs, links or unfilled placeholders.</p>
+        </div>
+        <span class="pill pill-accent">{{ suggestion.label or 'queued email' }}</span>
+      </div>
+      {% if suggestion.draft_subject %}
+      <p class="row-sub">Subject: <strong>{{ suggestion.draft_subject }}</strong></p>
+      {% endif %}
+      <pre class="letter-body">{{ suggestion.draft_body }}</pre>
+      <div class="inline-alert inline-alert-info">{{ icon('shield', 16) }}<span>Applying replaces the queued email's subject and body with this draft. Nothing is sent until you send it from the Send page or an automation rule does.</span></div>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>AI reading</h2>
+          <p class="card-sub">Advisory only — the engine's own result is kept beside it</p>
+        </div>
+        {% if suggestion.confidence %}
+        <span class="confidence" title="Model confidence">{{ (suggestion.confidence * 100)|round|int }}%</span>
+        {% endif %}
+      </div>
+      <dl class="meta-grid compact">
+        <div><dt>Proposed meaning</dt><dd><span class="pill pill-info">{{ suggestion.kind|replace('_', ' ') }}</span></dd></div>
+        <div><dt>Needs a reply</dt><dd>{{ 'Yes' if suggestion.needs_reply else 'No' }}</dd></div>
+        {% if suggestion.label %}<div><dt>For queued email</dt><dd>{{ suggestion.label }}</dd></div>{% endif %}
+        <div><dt>Summary</dt><dd>{{ suggestion.summary or '—' }}</dd></div>
+        {% if suggestion.teach_phrase %}<div><dt>Proposed rule phrase</dt><dd>“{{ suggestion.teach_phrase }}”</dd></div>{% endif %}
+      </dl>
+      {% if suggestion.engine_result %}
+      <details class="details" open>
+        <summary>Engine's original result</summary>
+        <pre class="code-block">{{ suggestion.engine_result|pretty_json }}</pre>
+      </details>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Your decision</h2></div>
+      {% if suggestion.status == 'pending' %}
+      <p>Nothing changes until you apply this suggestion. {% if suggestion.teach_phrase %}Applying first checks the phrase with the engine's rule validator and re-reads the reply; it is only saved as a rule if the reply then reads as the proposed kind.{% endif %}</p>
+      <div class="form-actions left wrap">
+        <form method="post" action="{{ url_for('automation.suggestion_apply', suggestion_id=suggestion.id) }}" class="inline-form" data-confirm="Apply this AI suggestion to {{ identity.label }}?">
+          {{ csrf() }}
+          <button type="submit" class="btn btn-primary">{{ icon('check', 16) }} Apply suggestion</button>
+        </form>
+        <form method="post" action="{{ url_for('automation.suggestion_dismiss', suggestion_id=suggestion.id) }}" class="inline-form">
+          {{ csrf() }}
+          <input type="hidden" name="next" value="{{ url_for('automation.suggestion_list') }}">
+          <button type="submit" class="btn btn-ghost">Dismiss</button>
+        </form>
+      </div>
+      {% else %}
+      <p class="muted">This suggestion was {{ suggestion.status }} {{ suggestion.updated_at|ago }}. It can no longer be applied, but you can still read it for context.</p>
+      {% endif %}
+    </section>
+
+    {% if detail %}
+    <section class="card">
+      <div class="card-head"><h2>Request now</h2></div>
+      <dl class="meta-grid compact">
+        <div><dt>Status</dt><dd><span class="bucket-pill bucket-{{ detail.bucket }}">{{ detail.label }}</span></dd></div>
+        <div><dt>Broker</dt><dd>{{ detail.broker }}</dd></div>
+        <div><dt>Sent</dt><dd>{% if detail.sent_at %}{{ detail.sent_at|dt('date') }}{% else %}Not sent{% endif %}</dd></div>
+        <div><dt>Queued</dt><dd>{{ detail.queued|length }} email(s)</dd></div>
+      </dl>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

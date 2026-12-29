@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Send queue · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <span>Send queue</span></nav>
+      <h1>Send queue</h1>
+      <p class="page-sub">Emails written for this identity that have not left yet. Review them, then send from your own mailbox.</p>
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('views.identity_brokers', identity_id=identity.id) }}">{{ icon('file', 16) }} Write more letters</a>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+
+{% if not state or not has_profile %}
+<div class="card">{{ empty_state('user', 'Set up the profile first', 'Letters need a name, email and location before they can be written or sent.', url_for('views.identity_profile', identity_id=identity.id), 'Set up profile') }}</div>
+{% else %}
+
+<section class="status-strip">
+  <div class="status-cell">
+    <span class="status-icon {{ 'ok' if mailbox else 'warn' }}">{{ icon('mail', 18) }}</span>
+    <div>
+      <strong>{% if mailbox %}Mailbox connected{% else %}No mailbox yet{% endif %}</strong>
+      <small>{% if mailbox %}{{ mailbox.email }} · {{ mailbox.smtp_host }} / {{ mailbox.imap_host }}{% else %}<a href="{{ url_for('views.identity_mailbox', identity_id=identity.id) }}">Add SMTP &amp; IMAP settings</a> to send and read replies{% endif %}</small>
+    </div>
+  </div>
+  <div class="status-cell">
+    <span class="status-icon">{{ icon('activity', 18) }}</span>
+    <div>
+      <strong>{{ sent_today }} of {{ daily_limit }} sent today</strong>
+      <small>{{ remaining }} new letter(s) left in today's limit (UTC day)</small>
+    </div>
+  </div>
+  <div class="status-cell">
+    <span class="status-icon">{{ icon('send', 18) }}</span>
+    <div>
+      <strong>{{ queued|length }} waiting to send</strong>
+      <small>{% if needs_warning %}First-use warning not accepted yet{% else %}First-use warning accepted{% endif %}</small>
+    </div>
+  </div>
+</section>
+
+{% if needs_warning and queued %}
+<div class="inline-alert inline-alert-warn">
+  {{ icon('alert', 18) }}
+  <div>
+    <strong>First-use warning</strong>
+    <p>{{ warning }} Read it before sending new first letters. Follow-ups you already approved may still be sent without accepting it.</p>
+  </div>
+</div>
+{% endif %}
+
+{% if pending_drafts %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>AI drafts ready for review</h2>
+      <p class="card-sub">The engine's standard text is still queued until you apply a draft.</p>
+    </div>
+  </div>
+  <ul class="list-rows">
+    {% for s in pending_drafts %}
+    <li>
+      <div class="row-main">
+        <strong>{{ s.broker_name or s.ref }} <span class="muted">{{ s.label or 'email' }}</span></strong>
+        <small>{{ s.summary|shorten(100) }}</small>
+      </div>
+      <span class="row-side"><a class="btn btn-secondary btn-sm" href="{{ url_for('automation.suggestion_detail', suggestion_id=s.id) }}">Review draft</a></span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if queued %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Send queued email</h2>
+      <p class="card-sub">Sends follow-ups immediately. New first letters go out only when the first-use warning is accepted (or was already accepted).</p>
+    </div>
+    {% if not mailbox %}<a class="btn btn-secondary btn-sm" href="{{ url_for('views.identity_mailbox', identity_id=identity.id) }}">Configure mailbox</a>{% endif %}
+  </div>
+  <form method="post" action="{{ url_for('views.identity_send', identity_id=identity.id) }}" class="form send-form" data-confirm="Send queued email for {{ identity.label }} from {{ mailbox.email if mailbox else 'your mailbox' }} now? This cannot be undone.">
+    {{ csrf() }}
+    <input type="hidden" name="action" value="send">
+    <div class="send-controls">
+      <div class="field">
+        <label for="limit">Maximum new first letters in this run</label>
+        <input type="number" id="limit" name="limit" min="1" max="200" value="{{ [remaining, 20]|min if remaining > 0 else 1 }}">
+        <small class="hint">Follow-ups already queued are sent regardless of this limit, and the daily limit of {{ daily_limit }} is always enforced.</small>
+      </div>
+      {% if needs_warning %}
+      <label class="check-row align-top warning-check">
+        <input type="checkbox" name="accept_warning" value="1">
+        <span><strong>I understand the first-use warning above.</strong><br><small>Without this tick only follow-ups already queued are sent; new first letters stay on this page.</small></span>
+      </label>
+      {% endif %}
+    </div>
+    <div class="form-actions left">
+      <button type="submit" class="btn btn-primary btn-lg" {% if not mailbox %}disabled title="Add a mailbox first"{% endif %}>{{ icon('send', 17) }} Send queued email now</button>
+      {% if not mailbox %}<span class="muted small">Add a mailbox before sending.</span>{% endif %}
+    </div>
+  </form>
+  <div class="inline-alert inline-alert-info">{{ icon('shield', 16) }}<span>For automatic sending on a schedule, turn on <strong>Automatic sending</strong> in the identity's automation settings. Even then, new first letters wait for the first-use warning unless it has been accepted here.</span></div>
+</section>
+
+<section class="queue-list">
+  {% for item in queued %}
+  <article class="card queued-card">
+    <div class="queued-head">
+      <div class="queued-title">
+        <div>
+          <h3>{{ item.broker }} <span class="pill {{ 'pill-accent' if item.label == 'request' else 'pill-info' }}">{{ item.label_text }}</span>{% if item.held %}<span class="pill pill-warn">held by auto-send</span>{% endif %}</h3>
+          <p class="row-sub">to <span class="mono">{{ item.to }}</span> · <a class="ref-link mono" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=item.ref) }}">{{ item.ref }}</a></p>
+        </div>
+      </div>
+      <div class="action-row">
+        <button type="button" class="btn btn-ghost btn-sm" data-copy-target="#body-{{ loop.index }}">{{ icon('copy', 14) }} Copy</button>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=item.ref) }}">Open request</a>
+        {% if ai_enabled %}
+        <form method="post" action="{{ url_for('views.identity_send', identity_id=identity.id) }}" class="inline-form">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="draft">
+          <input type="hidden" name="ref" value="{{ item.ref }}">
+          <input type="hidden" name="label" value="{{ item.label }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ icon('sparkles', 14) }} AI draft</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('views.identity_send', identity_id=identity.id) }}" class="inline-form" data-confirm="Mark this {{ item.label_text|lower }} to {{ item.broker }} as sent by hand? Do this only if you sent it yourself.">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="mark_sent">
+          <input type="hidden" name="ref" value="{{ item.ref }}">
+          <input type="hidden" name="label" value="{{ item.label }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Mark sent by hand</button>
+        </form>
+        <form method="post" action="{{ url_for('views.identity_send', identity_id=identity.id) }}" class="inline-form" data-confirm="Set this {{ item.label_text|lower }} aside? It will not be sent.">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="set_aside">
+          <input type="hidden" name="ref" value="{{ item.ref }}">
+          <input type="hidden" name="label" value="{{ item.label }}">
+          <button type="submit" class="btn btn-ghost btn-sm">Set aside</button>
+        </form>
+      </div>
+    </div>
+    <p class="queued-subject"><span class="mini-label">Subject</span> {{ item.subject }}</p>
+    <details class="details" open>
+      <summary>Email text</summary>
+      <pre class="letter-body" id="body-{{ loop.index }}">{{ item.body }}</pre>
+    </details>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="card">
+  {{ empty_state('send', 'Nothing waiting to send', 'Write first letters from the Brokers page, or run a routine to prepare the next batch. Reminders and replies queue here automatically when a broker replies or a deadline passes.', url_for('views.identity_brokers', identity_id=identity.id), 'Browse brokers') }}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

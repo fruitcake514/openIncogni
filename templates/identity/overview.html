@@ -1,0 +1,431 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, bucket_donut, bucket_legend, bucket_bar, weekly_chart, empty_state, confirm_form with context %}
+{% block title %}{{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <span>{{ identity.label }}</span></nav>
+      <h1>{{ identity.label }}</h1>
+      <p class="page-sub">
+        {% if profile %}{{ profile.name or 'Unnamed' }}{% if profile.email %} · {{ profile.email }}{% endif %}{% else %}Profile not set up yet{% endif %}
+        {% if identity.paused %}<span class="pill pill-muted">Paused</span>{% endif %}
+        {% if identity.auto_send %}<span class="pill pill-accent">Auto-send on</span>{% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="page-actions">
+    <form method="post" action="{{ url_for('views.identity_run', identity_id=identity.id) }}" class="inline-form">
+      {{ csrf() }}
+      <input type="hidden" name="kind" value="routine">
+      <input type="hidden" name="next" value="{{ url_for('views.identity_overview', identity_id=identity.id) }}">
+      <button type="submit" class="btn btn-primary">{{ icon('play', 16) }} Run routine</button>
+    </form>
+    <a class="btn btn-secondary" href="{{ url_for('views.identity_send', identity_id=identity.id) }}">{{ icon('send', 16) }} Send queue</a>
+    <a class="btn btn-ghost" href="{{ url_for('views.identity_profile', identity_id=identity.id) }}">{{ icon('edit', 16) }} Edit profile</a>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+{% if regional and tip %}
+<div class="inline-alert inline-alert-info">{{ icon('info', 16) }}<span>{{ tip }} Some features are limited for regional campaigns.</span></div>
+{% endif %}
+{% if not profile and not problem %}
+<div class="card">
+  {{ empty_state('user', 'Finish setting up this identity',
+      'This identity has no profile yet. Add the name, email and location the requests should be written for.',
+      url_for('views.identity_profile', identity_id=identity.id), 'Set up profile') }}
+</div>
+{% endif %}
+
+{% if stats %}
+<section class="kpi-grid kpi-grid-6" aria-label="Identity statistics">
+  <div class="kpi">
+    <span class="kpi-label">Requests sent</span>
+    <span class="kpi-value">{{ stats.sent_requests }}</span>
+    <span class="kpi-sub">{{ stats.total_requests }} total · {{ stats.queued_mail }} queued</span>
+  </div>
+  <div class="kpi kpi-resolved">
+    <span class="kpi-label">Closed</span>
+    <span class="kpi-value">{{ stats.resolved_count }}</span>
+    <span class="kpi-sub">{{ stats.completion_rate }}% completion</span>
+  </div>
+  <div class="kpi kpi-waiting">
+    <span class="kpi-label">Waiting</span>
+    <span class="kpi-value">{{ stats.buckets.waiting }}</span>
+    <span class="kpi-sub">{{ stats.response_rate }}% replied</span>
+  </div>
+  <div class="kpi kpi-action">
+    <span class="kpi-label">Needs you</span>
+    <span class="kpi-value">{{ stats.buckets.action }}</span>
+    <span class="kpi-sub">{{ stats.forms_waiting }} form(s) · {{ stats.unsent_first_letters }} letter(s) queued</span>
+  </div>
+  <div class="kpi {% if stats.overdue %}kpi-alert{% endif %}">
+    <span class="kpi-label">Overdue</span>
+    <span class="kpi-value">{{ stats.overdue }}</span>
+    <span class="kpi-sub">{{ stats.reminders_ready }} reminder(s) ready</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Brokers tracked</span>
+    <span class="kpi-value">{{ stats.brokers_known }}</span>
+    <span class="kpi-sub">{{ stats.brokers_with_email }} with email · {{ stats.skip_count }} skipped</span>
+  </div>
+</section>
+
+<section class="grid-2 chart-row">
+  <div class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2>Sent over time</h2>
+        <p class="card-sub">Last 12 weeks</p>
+      </div>
+      <div class="chart-legend">
+        <span><i class="swatch swatch-first"></i> First letters</span>
+        <span><i class="swatch swatch-follow"></i> Follow-ups</span>
+      </div>
+    </div>
+    {{ weekly_chart(stats.by_week) }}
+    {% if stats.avg_days_to_close is not none %}
+    <p class="chart-foot">Average time to close a resolved request: <strong>{{ stats.avg_days_to_close }} days</strong></p>
+    {% endif %}
+  </div>
+  <div class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2>Request status</h2>
+        <p class="card-sub">{{ stats.total_requests }} request(s) prepared for this identity</p>
+      </div>
+    </div>
+    <div class="donut-wrap">
+      {{ bucket_donut(stats.buckets, bucket_meta) }}
+      {{ bucket_legend(stats.buckets, bucket_meta) }}
+    </div>
+    {% if stats.replies %}
+    <div class="reply-summary">
+      <span class="mini-label">Replies by meaning</span>
+      <div class="chip-row">
+        {% for kind, count in stats.replies.items() %}
+        <span class="chip">{{ kind|replace('_', ' ') }} <b>{{ count }}</b></span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if attention and (attention.forms_count or attention.overdue_count or attention.complaints_count or attention.queued_count or attention.blocked) %}
+<section class="card attention-card" id="attention">
+  <div class="card-head">
+    <div>
+      <h2>Needs your attention</h2>
+      <p class="card-sub">Things waiting on a person, not on a broker</p>
+    </div>
+  </div>
+  <div class="attention-cols">
+    {% if attention.forms_count %}
+    <div class="attention-col">
+      <h3>{{ icon('form', 16) }} Form sheets <span class="count">{{ attention.forms_count }}</span></h3>
+      <ul class="mini-list">
+        {% for f in attention.forms %}
+        <li><a href="{{ url_for('views.request_detail', identity_id=identity.id, ref=f.ref) }}#form">{{ f.broker }}</a></li>
+        {% endfor %}
+      </ul>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('views.identity_forms', identity_id=identity.id) }}">Open forms</a>
+    </div>
+    {% endif %}
+    {% if attention.complaints_count %}
+    <div class="attention-col">
+      <h3>{{ icon('scale', 16) }} Complaints ready <span class="count">{{ attention.complaints_count }}</span></h3>
+      <ul class="mini-list">
+        {% for c in attention.complaints %}
+        <li><a href="{{ url_for('views.request_detail', identity_id=identity.id, ref=c.ref) }}">{{ c.broker }}</a> <small>{{ c.regulator }}</small></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if attention.overdue_count %}
+    <div class="attention-col">
+      <h3>{{ icon('clock', 16) }} Overdue <span class="count">{{ attention.overdue_count }}</span></h3>
+      <ul class="mini-list">
+        {% for o in attention.overdue %}
+        <li><a href="{{ url_for('views.request_detail', identity_id=identity.id, ref=o.ref) }}">{{ o.broker }}</a> <small>{{ o.days }} day(s) late</small></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if attention.queued_count %}
+    <div class="attention-col">
+      <h3>{{ icon('send', 16) }} Queued mail <span class="count">{{ attention.queued_count }}</span></h3>
+      <ul class="mini-list">
+        {% for q in attention.queued %}
+        <li><a href="{{ url_for('views.request_detail', identity_id=identity.id, ref=q.ref) }}">{{ q.broker }}</a> <small>{{ q.label_text }}</small></li>
+        {% endfor %}
+      </ul>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('views.identity_send', identity_id=identity.id) }}">Review send queue</a>
+    </div>
+    {% endif %}
+    {% if attention.blocked %}
+    <div class="attention-col">
+      <h3>{{ icon('alert', 16) }} Blocked or bounced</h3>
+      <ul class="mini-list">
+        {% for b in attention.blocked %}
+        <li><a href="{{ url_for('views.request_detail', identity_id=identity.id, ref=b.ref) }}">{{ b.broker }}</a> <small>{{ b.label }}</small></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endif %}
+
+<section class="quick-grid" aria-label="Identity sections">
+  <a class="quick-card" href="{{ url_for('views.identity_brokers', identity_id=identity.id) }}">
+    <span class="quick-icon">{{ icon('globe', 20) }}</span>
+    <div><strong>Brokers</strong><small>{% if stats %}{{ stats.brokers_known }} on the list · {{ stats.skip_count }} skipped{% else %}Browse the broker list{% endif %}</small></div>
+  </a>
+  <a class="quick-card" href="{{ url_for('views.identity_requests', identity_id=identity.id) }}">
+    <span class="quick-icon">{{ icon('list', 20) }}</span>
+    <div><strong>Requests</strong><small>{% if stats %}{{ stats.total_requests }} prepared · {{ stats.resolved_count }} closed{% else %}Every request and its history{% endif %}</small></div>
+  </a>
+  <a class="quick-card" href="{{ url_for('views.identity_send', identity_id=identity.id) }}">
+    <span class="quick-icon">{{ icon('send', 20) }}</span>
+    <div><strong>Send queue</strong><small>{% if stats %}{{ stats.unsent_first_letters }} first letter(s), {{ stats.queued_follow_ups }} follow-up(s){% else %}Review before sending{% endif %}</small></div>
+  </a>
+  <a class="quick-card" href="{{ url_for('views.identity_forms', identity_id=identity.id) }}">
+    <span class="quick-icon">{{ icon('form', 20) }}</span>
+    <div><strong>Forms</strong><small>{% if stats %}{{ stats.forms_waiting }} waiting to submit{% else %}Web form sheets{% endif %}</small></div>
+  </a>
+  <a class="quick-card" href="{{ url_for('views.identity_replies', identity_id=identity.id) }}">
+    <span class="quick-icon">{{ icon('inbox', 20) }}</span>
+    <div><strong>Replies</strong><small>{% if pending_suggestions %}{{ pending_suggestions }} AI suggestion(s) to review{% else %}Inbox, pasted replies and rules{% endif %}</small></div>
+  </a>
+  <a class="quick-card" href="{{ url_for('views.identity_mailbox', identity_id=identity.id) }}">
+    <span class="quick-icon">{{ icon('mail', 20) }}</span>
+    <div><strong>Mailbox</strong><small>{% if mailbox %}SMTP &amp; IMAP configured{% else %}Not configured yet{% endif %}</small></div>
+  </a>
+</section>
+
+<section class="grid-2 section-block">
+  <div class="card" id="automation">
+    <div class="card-head">
+      <div>
+        <h2>Automation</h2>
+        <p class="card-sub">How schedules and AI treat this identity</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('views.identity_automation', identity_id=identity.id) }}" class="form">
+      {{ csrf() }}
+      <label class="check-row align-top">
+        <input type="checkbox" name="paused" value="1" {% if identity.paused %}checked{% endif %}>
+        <span><strong>Pause schedules</strong><br><small>Scheduled jobs skip this identity. Manual runs (like “Run routine”) still work.</small></span>
+      </label>
+      <label class="check-row align-top">
+        <input type="checkbox" name="auto_send" value="1" {% if identity.auto_send %}checked{% endif %}>
+        <span><strong>Automatic sending</strong><br><small>Let jobs send approved queued mail, including first letters once the first-use warning is accepted. Still respects the daily limit and first-use warning.</small></span>
+      </label>
+      <div id="auto-send-confirm" class="reveal-field">
+        <label for="confirm_password">Confirm your account password to turn auto-send on</label>
+        <input type="password" id="confirm_password" name="confirm_password" autocomplete="current-password" placeholder="Only needed when switching auto-send on">
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label for="ai_mode">AI mode</label>
+          <select id="ai_mode" name="ai_mode">
+            <option value="off" {% if identity.ai_mode == 'off' %}selected{% endif %}>Off — deterministic rules only</option>
+            <option value="suggest" {% if identity.ai_mode == 'suggest' or not identity.ai_mode %}selected{% endif %}>Suggest — review every AI reading or draft</option>
+            <option value="draft" {% if identity.ai_mode == 'draft' %}selected{% endif %}>Draft — apply validated drafts, still review</option>
+            <option value="auto" {% if identity.ai_mode == 'auto' %}selected{% endif %}>Auto — apply confident readings and drafts</option>
+          </select>
+          <small class="hint">{% if ai_enabled %}AI endpoint is configured for your account.{% else %}AI is not configured yet; these modes do nothing until you add an endpoint in AI settings.{% endif %}</small>
+        </div>
+        <div class="field">
+          <label for="daily_send_limit">Daily send limit</label>
+          <input type="number" id="daily_send_limit" name="daily_send_limit" min="1" max="200" value="{{ identity.daily_send_limit }}">
+          <small class="hint">Maximum new first letters sent per UTC day. Follow-ups are not counted.</small>
+        </div>
+      </div>
+      <div class="inline-alert inline-alert-info">{{ icon('shield', 16) }}<span>In <strong>auto</strong> mode, OpenAI-compatible replies are only auto-applied when confidence is at least 80%, the phrase passes the engine's own rule validation, and re-reading the reply gives the proposed result. Auto-send only applies to follow-up answers, never to first letters.</span></div>
+      <div class="form-actions left">
+        <button type="submit" class="btn btn-primary">Save automation</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card" id="preferences">
+    <div class="card-head">
+      <div>
+        <h2>Contact preferences</h2>
+        <p class="card-sub">Which brokers belong on this campaign's list</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('views.identity_preferences', identity_id=identity.id) }}" class="form">
+      {{ csrf() }}
+      <label class="check-row align-top">
+        <input type="checkbox" name="business" value="1" {% if state and state.business %}checked{% endif %}>
+        <span><strong>Include data brokers that sell work contacts</strong><br><small>Off by default: requests about your job may need your employer's consent.</small></span>
+      </label>
+      <label class="check-row align-top">
+        <input type="checkbox" name="registered" value="1" {% if state and state.registered %}checked{% endif %}>
+        <span><strong>Only write to brokers on a government registry</strong><br><small>Skips brokers that only appear in commercial lists.</small></span>
+      </label>
+      <label class="check-row align-top">
+        <input type="checkbox" name="avoid_apps" value="1" {% if state and state.avoid_apps %}checked{% endif %}>
+        <span><strong>Do not email platforms and apps</strong><br><small>They usually ask you to use their own account settings instead.</small></span>
+      </label>
+      <div class="form-actions left">
+        <button type="submit" class="btn btn-primary">Save preferences</button>
+      </div>
+    </form>
+
+    <div class="divider"></div>
+    <div class="card-head">
+      <div>
+        <h2>Campaign details</h2>
+        <p class="card-sub">Rename this identity or change its colour</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('views.identity_meta', identity_id=identity.id) }}" class="form">
+      {{ csrf() }}
+      <div class="field">
+        <label for="label">Identity name</label>
+        <input type="text" id="label" name="label" value="{{ identity.label }}" maxlength="80" required>
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label>Accent colour</label>
+          <div class="swatch-picker" role="radiogroup" aria-label="Accent colour">
+            {% for color in palette %}
+            <label class="swatch-option">
+              <input type="radio" name="color" value="{{ color }}" {% if identity.color == color %}checked{% endif %}>
+              <span class="swatch-dot" data-color="{{ color }}"></span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="field">
+          <label for="notes">Notes</label>
+          <textarea id="notes" name="notes" rows="1" maxlength="2000">{{ identity.notes }}</textarea>
+        </div>
+      </div>
+      <div class="form-actions left">
+        <button type="submit" class="btn btn-secondary">Save details</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="grid-2 section-block">
+  <div class="card" id="jobs">
+    <div class="card-head">
+      <h2>Schedules</h2>
+      <a class="link-more" href="{{ url_for('automation.schedules', identity=identity.id) }}">Manage schedules</a>
+    </div>
+    {% if schedules %}
+    <ul class="list-rows">
+      {% for s in schedules %}
+      <li>
+        <div class="row-main">
+          <strong>{{ s.name }} {% if not s.enabled %}<span class="pill pill-muted">Paused</span>{% endif %}</strong>
+          <small>{{ job_kinds[s.kind].label if s.kind in job_kinds else s.kind }} · <span class="mono">{{ s.cron }}</span> · {{ s.description }}</small>
+        </div>
+        <span class="row-side">{{ s.next_run_at|until if s.enabled else '—' }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No schedules for this identity yet.</p>
+    {% endif %}
+
+    <div class="divider"></div>
+    <div class="card-head">
+      <h2>Active jobs</h2>
+      <a class="link-more" href="{{ url_for('automation.job_list', identity=identity.id) }}">Job history</a>
+    </div>
+    {% if active_jobs %}
+    <ul class="list-rows">
+      {% for job in active_jobs %}
+      <li>
+        <div class="row-main">
+          <strong>{{ job_kinds[job.kind].label if job.kind in job_kinds else job.kind }} <span class="muted">#{{ job.id }}</span></strong>
+          <small>{{ job.status }} · attempt {{ job.attempts }}/{{ job.max_attempts }}{% if job.last_error %} · {{ job.last_error|shorten(60) }}{% endif %}</small>
+        </div>
+        <span class="row-side">{{ job.created_at|ago }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Nothing queued or running right now.</p>
+    {% endif %}
+
+    <div class="divider"></div>
+    <div class="quick-actions">
+      {% for kind in ('prepare_letters', 'prepare_forms', 'chase', 'sync_inbox') %}
+      <form method="post" action="{{ url_for('views.identity_run', identity_id=identity.id) }}" class="inline-form">
+        {{ csrf() }}
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <input type="hidden" name="next" value="{{ url_for('views.identity_overview', identity_id=identity.id) }}#jobs">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ icon(job_kinds[kind].icon if job_kinds[kind].icon in ('refresh','inbox','send','file','form','calendar','activity','sparkles','globe') else 'play', 15) }} {{ job_kinds[kind].label }}</button>
+      </form>
+      {% endfor %}
+      <form method="post" action="{{ url_for('views.identity_run', identity_id=identity.id) }}" class="inline-form">
+        {{ csrf() }}
+        <input type="hidden" name="kind" value="routine">
+        <input type="hidden" name="refresh" value="1">
+        <input type="hidden" name="next" value="{{ url_for('views.identity_overview', identity_id=identity.id) }}#jobs">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ icon('globe', 15) }} Refresh registry &amp; run routine</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Recent activity</h2>
+      <a class="link-more" href="{{ url_for('settings.settings_activity') }}">Full log</a>
+    </div>
+    {% if activity %}
+    <ul class="list-rows">
+      {% for a in activity %}
+      <li>
+        <div class="row-main">
+          <strong>{{ a.action|replace('_', ' ')|capitalize }}</strong>
+          <small>{{ a.detail|shorten(90) }}</small>
+        </div>
+        <span class="row-side">{{ a.created_at|ago }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No activity for this identity yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card danger-card" id="danger">
+  <div class="card-head">
+    <div>
+      <h2>Delete this identity</h2>
+      <p class="card-sub">Removes the profile, letters, mailbox settings, schedules, jobs and statistics for this identity. This cannot be undone.</p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('views.identity_delete', identity_id=identity.id) }}" class="form" data-confirm="Delete identity “{{ identity.label }}” and all its records? This cannot be undone.">
+    {{ csrf() }}
+    <div class="form-grid two">
+      <div class="field">
+        <label for="confirm_label">Type <span class="mono">{{ identity.label }}</span> to confirm</label>
+        <input type="text" id="confirm_label" name="confirm_label" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="delete_password">Account password</label>
+        <input type="password" id="delete_password" name="password" autocomplete="current-password" required>
+      </div>
+    </div>
+    <div class="form-actions left">
+      <button type="submit" class="btn btn-danger">{{ icon('trash', 16) }} Delete identity</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

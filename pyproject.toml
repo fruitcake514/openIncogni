@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openincogni"
+version = "1.0.0"
+description = "Self-hosted, open-source dashboard for sending and tracking data-broker removal requests, built on the MIT-licensed f*ck_data_brokers engine."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "OpenIncogni contributors" }]
+keywords = ["privacy", "data-brokers", "gdpr", "ccpa", "self-hosted"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Framework :: Flask",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Security",
+]
+dependencies = [
+    "Flask>=3.0,<4",
+    "Werkzeug>=3.0,<4",
+    "Jinja2>=3.1,<4",
+    "APScheduler>=3.10,<4",
+    "bcrypt>=4.1,<6",
+    "cryptography>=42",
+    "requests>=2.31",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+prod = ["gunicorn>=22"]
+dev = ["coverage>=7"]
+
+[project.scripts]
+openincogni = "openincogni.__main__:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["openincogni*"]
+
+[tool.setuptools.package-data]
+openincogni = ["schema.sql"]

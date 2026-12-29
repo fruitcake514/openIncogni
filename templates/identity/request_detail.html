@@ -1,0 +1,275 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}{{ detail.broker if detail else 'Request' }} · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <a href="{{ url_for('views.identity_requests', identity_id=identity.id) }}">Requests</a> / <span class="mono">{{ ref }}</span></nav>
+      <h1>{{ detail.broker if detail else ref }}</h1>
+      <p class="page-sub">
+        <span class="mono">{{ ref }}</span>
+        {% if detail %}
+        <span class="bucket-pill bucket-{{ detail.bucket }}">{{ detail.label }}</span>
+        {% if detail.overdue %}<span class="pill pill-danger">Follow-up overdue</span>{% endif %}
+        {% if detail.reminded %}<span class="pill pill-info">Reminder queued</span>{% endif %}
+        {% if detail.form_waiting %}<span class="pill pill-accent">Form waiting</span>{% endif %}
+        {% if detail.skipped %}<span class="pill pill-muted">Skipped</span>{% endif %}
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('views.identity_requests', identity_id=identity.id) }}">← All requests</a>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+{% if region_note %}
+<div class="inline-alert inline-alert-info">{{ icon('info', 16) }}<span>{{ region_note }}</span></div>
+{% endif %}
+
+{% if not detail %}
+<div class="card">{{ empty_state('search', 'Request not found', 'That reference does not exist on this identity.', url_for('views.identity_requests', identity_id=identity.id), 'Back to requests') }}</div>
+{% else %}
+<div class="detail-layout">
+  <div class="detail-main">
+    <section class="card">
+      <div class="card-head">
+        <h2>Request</h2>
+        <span class="pill pill-muted">{{ detail.via or 'email' }}</span>
+      </div>
+      <dl class="meta-grid">
+        <div><dt>Status</dt><dd>{{ detail.label }}</dd></div>
+        <div><dt>Law</dt><dd>{{ detail.law_name or '—' }}</dd></div>
+        <div><dt>Broker email</dt><dd>{% if detail.broker_email %}<span class="mono">{{ detail.broker_email }}</span>{% else %}—{% endif %}</dd></div>
+        <div><dt>Sent</dt><dd>{% if detail.sent_at %}{{ detail.sent_at|dt('datetime') }} <small>({{ detail.sent_at|ago }})</small>{% else %}Not sent{% endif %}</dd></div>
+        <div><dt>Reply due</dt><dd>{% if detail.due_at %}{{ detail.due_at|dt('date') }}{% if detail.bucket == 'waiting' %} <small>{{ detail.due_at|until }}</small>{% endif %}{% else %}—{% endif %}</dd></div>
+        <div><dt>Broker's reference</dt><dd>{% if detail.their_ref %}<span class="mono">{{ detail.their_ref }}</span>{% else %}—{% endif %}</dd></div>
+        <div><dt>Links</dt><dd>{% if detail.broker_website %}<a href="{{ detail.broker_website }}" target="_blank" rel="noopener noreferrer nofollow">Website</a>{% endif %}{% if detail.broker_website and detail.broker_rights_url %} · {% endif %}{% if detail.broker_rights_url %}<a href="{{ detail.broker_rights_url }}" target="_blank" rel="noopener noreferrer nofollow">Privacy page</a>{% endif %}{% if not detail.broker_website and not detail.broker_rights_url %}—{% endif %}</dd></div>
+        <div><dt>Broker key</dt><dd><span class="mono">{{ detail.broker_key }}</span>{% if detail.left_out %} <span class="pill pill-muted">left out</span>{% endif %}</dd></div>
+      </dl>
+      {% if detail.answers %}
+      <div class="chip-row">
+        <span class="mini-label">Recorded answers</span>
+        {% for a in detail.answers %}<span class="chip">{{ a|replace('_', ' ') }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if detail.sent_ids %}
+      <p class="muted small">Message IDs recorded for matching: <span class="mono">{{ detail.sent_ids|join(', ') }}</span></p>
+      {% endif %}
+    </section>
+
+    {% if detail.form_waiting %}
+    <section class="card" id="form">
+      <div class="card-head">
+        <div>
+          <h2>Web form to submit</h2>
+          <p class="card-sub">This broker only takes requests through its own form. Open their page, enter the details below, then mark it submitted.</p>
+        </div>
+        <span class="pill pill-accent">Waiting on you</span>
+      </div>
+      {% if detail.form_link %}
+      <div class="inline-alert inline-alert-info">
+        {{ icon('external', 16) }}<span>Form page: <a href="{{ detail.form_link }}" target="_blank" rel="noopener noreferrer nofollow">{{ detail.form_link }}</a></span>
+      </div>
+      {% endif %}
+      {% if detail.form_note %}
+      <div class="inline-alert {{ 'inline-alert-warn' if detail.form_hold else 'inline-alert-info' }}">{{ icon('info', 16) }}<span>{{ detail.form_note }}</span></div>
+      {% endif %}
+      {% if detail.form_hold %}
+      <p class="muted">Copy the text and fill the form by hand. Mark it submitted when done.</p>
+      {% else %}
+      <div class="form-actions left wrap">
+        <form method="post" action="{{ url_for('views.request_form_action', identity_id=identity.id, ref=ref) }}" class="inline-form" data-confirm="Confirm you submitted this broker's form with the details from this request?">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="submitted">
+          <button type="submit" class="btn btn-primary">{{ icon('check', 16) }} Mark form submitted</button>
+        </form>
+        <form method="post" action="{{ url_for('views.request_form_action', identity_id=identity.id, ref=ref) }}" class="inline-form" data-confirm="Record that this broker's form demands a photo or scan of your ID? The request continues by email instead.">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="noid">
+          <button type="submit" class="btn btn-secondary">{{ icon('shield', 16) }} No ID — continue by email</button>
+        </form>
+        <form method="post" action="{{ url_for('views.request_form_action', identity_id=identity.id, ref=ref) }}" class="inline-form">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="broken">
+          <button type="submit" class="btn btn-ghost">{{ icon('alert', 16) }} Form is broken</button>
+        </form>
+        <form method="post" action="{{ url_for('views.request_form_action', identity_id=identity.id, ref=ref) }}" class="inline-form">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="details">
+          <button type="submit" class="btn btn-ghost">Decline extra personal details</button>
+        </form>
+      </div>
+      <form method="post" action="{{ url_for('views.request_form_action', identity_id=identity.id, ref=ref) }}" class="form form-inline-check">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="check">
+        <div class="field grow">
+          <label for="form-url">Check a form page for the request (optional URL)</label>
+          <input type="url" id="form-url" name="url" placeholder="https://example.com/opt-out">
+        </div>
+        <button type="submit" class="btn btn-secondary">Check form</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if detail.subject or detail.body %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>{{ 'Draft letter' if detail.bucket == 'action' else 'Letter' }}</h2>
+          <p class="card-sub">Subject: <strong>{{ detail.subject }}</strong></p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-copy-target="#letter-body">{{ icon('copy', 15) }} Copy body</button>
+      </div>
+      <pre class="letter-body" id="letter-body">{{ detail.body }}</pre>
+    </section>
+    {% endif %}
+
+    {% if detail.queued %}
+    <section class="card" id="queued">
+      <div class="card-head">
+        <div>
+          <h2>Waiting to send</h2>
+          <p class="card-sub">Emails queued for this request. Review them on the Send queue, mark one as sent by hand, or set it aside.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('views.identity_send', identity_id=identity.id) }}">Send queue</a>
+      </div>
+      {% for item in detail.queued %}
+      <div class="queued-item">
+        <div class="queued-head">
+          <div>
+            <strong>{{ item.label_text }}</strong>
+            {% if item.to %}<span class="muted">to <span class="mono">{{ item.to }}</span></span>{% endif %}
+            <div class="row-sub">{{ item.subject }}</div>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-copy-target="#queued-body-{{ loop.index }}">{{ icon('copy', 14) }} Copy</button>
+            <form method="post" action="{{ url_for('views.request_mark_sent', identity_id=identity.id, ref=ref) }}" class="inline-form" data-confirm="Mark this email as sent by hand? Do this only if you sent it yourself from your mailbox.">
+              {{ csrf() }}
+              <input type="hidden" name="label" value="{{ item.label }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Mark sent by hand</button>
+            </form>
+            <form method="post" action="{{ url_for('views.request_set_aside', identity_id=identity.id, ref=ref) }}" class="inline-form" data-confirm="Set this email aside so it will not be sent?">
+              {{ csrf() }}
+              <input type="hidden" name="label" value="{{ item.label }}">
+              <button type="submit" class="btn btn-ghost btn-sm">Set aside</button>
+            </form>
+          </div>
+        </div>
+        <details class="details">
+          <summary>Show email text</summary>
+          <pre class="letter-body" id="queued-body-{{ loop.index }}">{{ item.body }}</pre>
+        </details>
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-head"><h2>History</h2></div>
+      {% if detail.log %}
+      <ol class="timeline">
+        {% for line in detail.log|reverse %}
+        <li>{{ line }}</li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muted">No history recorded yet.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="card" id="replies">
+      <div class="card-head">
+        <div>
+          <h2>Replies</h2>
+          <p class="card-sub">Matches from your mailbox and pasted replies</p>
+        </div>
+      </div>
+      {% if results %}
+      <ul class="reply-list">
+        {% for r in results %}
+        <li>
+          <div class="reply-head">
+            <span class="pill pill-{{ 'ok' if r.kind in ('done', 'no_record', 'suppressed') else ('danger' if r.kind in ('refused', 'bounced') else 'info') }}">{{ r.kind|replace('_', ' ') }}</span>
+            <span class="muted small">{{ r.created_at|ago }}</span>
+          </div>
+          <p>{{ r.meaning }}</p>
+          {% if r.their_ref %}<p class="small muted">Broker reference: <span class="mono">{{ r.their_ref }}</span></p>{% endif %}
+          {% if r.answer %}
+          <details class="details"><summary>Engine result</summary><pre class="code-block">{{ r.answer|pretty_json }}</pre></details>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No reply has been recorded for this request yet. Paste one below, or read the mailbox from the Replies page.</p>
+      {% endif %}
+
+      <div class="divider"></div>
+      <form method="post" action="{{ url_for('views.identity_replies', identity_id=identity.id) }}" class="form" autocomplete="off">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="paste">
+        <input type="hidden" name="ref" value="{{ ref }}">
+        <div class="field">
+          <label for="reply-text">Paste a reply from {{ detail.broker }}</label>
+          <textarea id="reply-text" name="text" rows="6" placeholder="Paste the broker's email reply here, including any reference number." required></textarea>
+        </div>
+        <div class="field">
+          <label for="reply-sender">Sender address <span class="optional">optional</span></label>
+          <input type="email" id="reply-sender" name="sender" placeholder="privacy@broker.example">
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-primary">{{ icon('inbox', 16) }} Read this reply</button>
+        </div>
+      </form>
+    </section>
+
+    {% if suggestions %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>AI suggestions</h2>
+          <p class="card-sub">Review each one before anything is changed</p>
+        </div>
+      </div>
+      <ul class="suggestion-list">
+        {% for s in suggestions %}
+        <li>
+          <div class="reply-head">
+            <a class="ref-link" href="{{ url_for('automation.suggestion_detail', suggestion_id=s.id) }}">#{{ s.id }} · {{ s.kind|replace('_', ' ') }}</a>
+            <span class="pill pill-{{ 'ok' if s.status == 'applied' else ('muted' if s.status == 'dismissed' else 'accent') }}">{{ s.status }}</span>
+          </div>
+          <p class="small">{{ s.summary|shorten(140) }}</p>
+          {% if s.confidence %}<p class="small muted">Confidence {{ (s.confidence * 100)|round|int }}%</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-head"><h2>Broker's reference</h2></div>
+      <form method="post" action="{{ url_for('views.request_their_ref', identity_id=identity.id, ref=ref) }}" class="form">
+        {{ csrf() }}
+        <div class="field">
+          <label for="their_ref">Reference number they gave you</label>
+          <input type="text" id="their_ref" name="number" value="{{ detail.their_ref }}" maxlength="80" placeholder="e.g. CASE-12345" required>
+          <small class="hint">Saved on the request and quoted in follow-ups.</small>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-secondary">Save reference</button>
+        </div>
+      </form>
+    </section>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

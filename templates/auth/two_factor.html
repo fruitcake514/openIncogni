@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}Two-factor verification{% endblock %}
+{% block public_content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-head">
+      <span class="auth-icon">{{ icon('key', 22) }}</span>
+      <h1>Two-factor verification</h1>
+      <p>Enter the 6-digit code from your authenticator app. You can also use one unused recovery code.</p>
+    </div>
+    <form method="post" action="{{ url_for('auth.two_factor') }}" class="form" novalidate>
+      {{ csrf() }}
+      <div class="field">
+        <label for="code">Authentication code</label>
+        <input type="text" id="code" name="code" inputmode="text" autocomplete="one-time-code" placeholder="123 456 or ABCD-EFGH" maxlength="20" required autofocus class="code-input">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block btn-lg">Verify and sign in</button>
+    </form>
+    <div class="auth-foot">
+      <a href="{{ url_for('auth.login') }}">Use a different account</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}New identity{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <span>New identity</span></nav>
+    <h1>Create an identity</h1>
+    <p class="page-sub">Each identity is its own campaign: profile, broker list, letters, mailbox, schedules and statistics.</p>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('views.identity_new') }}" class="form" autocomplete="off">
+  {{ csrf() }}
+  <div class="grid-2 form-layout">
+    <div class="card">
+      <div class="card-head"><h2>Campaign name</h2></div>
+      <div class="field">
+        <label for="label">Identity name</label>
+        <input type="text" id="label" name="label" value="{{ form.get('label', '') }}" maxlength="80" placeholder="Alex — personal" required>
+        <small class="hint">Only visible to you. Used to tell identities apart.</small>
+      </div>
+      <div class="field">
+        <label>Accent colour</label>
+        <div class="swatch-picker" role="radiogroup" aria-label="Accent colour">
+          {% for color in palette %}
+          <label class="swatch-option">
+            <input type="radio" name="color" value="{{ color }}" {% if (form.get('color') or palette[0]) == color %}checked{% endif %}>
+            <span class="swatch-dot" data-color="{{ color }}"></span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field">
+        <label for="timezone">Timezone for schedules</label>
+        <select id="timezone" name="timezone">
+          {% for tz in timezones %}<option value="{{ tz }}" {% if (form.get('timezone') or 'UTC') == tz %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+        </select>
+        <small class="hint">Default schedules use this timezone. You can change it per schedule later.</small>
+      </div>
+      <div class="field">
+        <label for="notes">Notes <span class="optional">optional</span></label>
+        <textarea id="notes" name="notes" rows="2" maxlength="2000" placeholder="Anything you want to remember about this campaign">{{ form.get('notes', '') }}</textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Who is this for?</h2>
+        <p class="card-sub">Letters are written in this name and sent from this email address.</p>
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label for="name">Full legal name</label>
+          <input type="text" id="name" name="name" value="{{ form.get('name', '') }}" maxlength="120" autocomplete="name" required>
+          <small class="hint">As it appears on your ID, so brokers can find and remove your record.</small>
+        </div>
+        <div class="field">
+          <label for="email">Primary email</label>
+          <input type="email" id="email" name="email" value="{{ form.get('email', '') }}" maxlength="254" autocomplete="email" required>
+          <small class="hint">The mailbox this identity sends from and reads replies in.</small>
+        </div>
+        <div class="field">
+          <label for="city">City</label>
+          <input type="text" id="city" name="city" value="{{ form.get('city', '') }}" maxlength="120" autocomplete="address-level2">
+        </div>
+        <div class="field">
+          <label for="region">State / province / region</label>
+          <input type="text" id="region" name="region" value="{{ form.get('region', '') }}" maxlength="120" autocomplete="address-level1">
+        </div>
+        <div class="field">
+          <label for="country">Country</label>
+          <input type="text" id="country" name="country" value="{{ form.get('country', '') }}" maxlength="120" autocomplete="country-name">
+        </div>
+        <div class="field">
+          <label for="place">Privacy law region <span class="optional">optional</span></label>
+          <select id="place" name="place">
+            <option value="">Automatic (from country / region)</option>
+            {% for key, name in places %}
+            <option value="{{ key }}" {% if form.get('place', '') == key %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select>
+          <small class="hint">Only set this when a regional law needs a campaign of its own (for example California).</small>
+        </div>
+      </div>
+      <div class="field">
+        <label for="email2">Additional email addresses <span class="optional">optional</span></label>
+        <input type="text" id="email2" name="email2" value="{{ form.get('email2', '') }}" maxlength="500" placeholder="old.address@example.com, other@example.com">
+        <small class="hint">Old or secondary addresses brokers may know you by. Separate with commas.</small>
+      </div>
+      <label class="check-row align-top">
+        <input type="checkbox" name="reply_only" value="1" {% if form.get('reply_only') %}checked{% endif %}>
+        <span>Replies only: keep brokers from adding this address to marketing lists, and only write to brokers that already hold data on me.</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="{{ url_for('views.dashboard') }}">Cancel</a>
+    <button type="submit" class="btn btn-primary btn-lg">{{ icon('plus', 18) }} Create identity</button>
+  </div>
+  <p class="form-note">The bundled broker list is loaded offline, so creation is instant. A live registry refresh can be run later as a job.</p>
+</form>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Users</h1>
+    <p class="page-sub">Accounts on this server. Administrators can deactivate accounts and grant or remove administrator rights.</p>
+  </div>
+</div>
+
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>User</th><th>Status</th><th>Security</th><th class="right">Identities</th><th>Last sign-in</th><th class="right">Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td>
+            <strong>{{ u.display_name or 'Unnamed' }}</strong>
+            {% if u.is_admin %}<span class="pill pill-accent">Admin</span>{% endif %}
+            {% if u.id == current_user.id %}<span class="pill pill-muted">You</span>{% endif %}
+            <div class="row-sub">{{ u.email }} · joined {{ u.created_at|dt('date') }}</div>
+          </td>
+          <td>
+            {% if u.is_active %}<span class="pill pill-ok">Active</span>{% else %}<span class="pill pill-danger">Deactivated</span>{% endif %}
+            {% if u.locked_until and u.locked_until > active_now %}<div class="row-sub text-alert">Locked until {{ u.locked_until|dt('short') }}</div>{% endif %}
+          </td>
+          <td>
+            <span class="pill {{ 'pill-ok' if u.totp_enabled else 'pill-muted' }}">2FA {{ 'on' if u.totp_enabled else 'off' }}</span>
+            <div class="row-sub">{{ u.session_count }} active session(s)</div>
+          </td>
+          <td class="right">{{ u.identity_count }}</td>
+          <td>{{ u.last_login_at|dt('short') if u.last_login_at else 'Never' }}</td>
+          <td class="right">
+            {% if u.id != current_user.id %}
+            <div class="action-row">
+              <form method="post" action="{{ url_for('settings.admin_toggle_active', user_id=u.id) }}" class="inline-form" data-confirm="{{ 'Deactivate' if u.is_active else 'Activate' }} {{ u.email }}?{% if u.is_active %} They will be signed out and cannot sign in.{% endif %}">
+                {{ csrf() }}
+                <button type="submit" class="btn btn-secondary btn-sm">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('settings.admin_toggle_admin', user_id=u.id) }}" class="inline-form" data-confirm="{{ 'Remove administrator rights from' if u.is_admin else 'Make administrator' }} {{ u.email }}?">
+                {{ csrf() }}
+                <button type="submit" class="btn btn-ghost btn-sm">{{ 'Remove admin' if u.is_admin else 'Make admin' }}</button>
+              </form>
+            </div>
+            {% else %}
+            <span class="muted small">Manage your own account in Account &amp; security</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="inline-alert inline-alert-info">{{ icon('shield', 16) }}<span>The first account registered on a fresh server becomes the administrator. Registration can be closed with the <span class="mono">OPENINCOGNI_ALLOW_REGISTRATION=false</span> environment variable.</span></div>
+{% endblock %}

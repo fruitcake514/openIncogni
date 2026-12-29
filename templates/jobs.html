@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Jobs</h1>
+    <p class="page-sub">Every background task: scheduled routines, mailbox checks, sends, chases and registry refreshes, with attempts and errors.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('automation.schedules') }}">{{ icon('calendar', 16) }} Schedules</a>
+  </div>
+</div>
+
+<div class="card filter-card">
+  <form method="get" action="{{ url_for('automation.job_list') }}" class="filter-form">
+    <div class="field">
+      <label for="identity">Identity</label>
+      <select id="identity" name="identity">
+        <option value="">All identities</option>
+        {% for item in identities %}
+        <option value="{{ item.id }}" {% if filters.identity == item.id %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">Any status</option>
+        <option value="active" {% if filters.status == 'active' %}selected{% endif %}>Active (queued, running, retrying)</option>
+        {% for key, label in status_labels.items() %}
+        <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="kind">Task</label>
+      <select id="kind" name="kind">
+        <option value="">Any task</option>
+        {% for key, info in job_kinds.items() %}
+        <option value="{{ key }}" {% if filters.kind == key %}selected{% endif %}>{{ info.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-secondary">{{ icon('search', 16) }} Filter</button>
+    <a class="btn btn-ghost" href="{{ url_for('automation.job_list') }}">Reset</a>
+  </form>
+  <div class="filter-meta"><span><strong>{{ total }}</strong> job(s)</span></div>
+</div>
+
+{% if jobs %}
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data-table jobs-table">
+      <thead>
+        <tr>
+          <th>Job</th>
+          <th>Identity</th>
+          <th>Status</th>
+          <th>Timing</th>
+          <th>Outcome</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr>
+          <td>
+            <strong>#{{ job.id }} · {{ job_kinds[job.kind].label if job.kind in job_kinds else job.kind }}</strong>
+            {% if job.schedule_id %}<span class="pill pill-muted">schedule #{{ job.schedule_id }}</span>{% endif %}
+            {% if job.payload and job.payload.get('manual') %}<span class="pill pill-info">manual</span>{% endif %}
+            <div class="row-sub">{{ job.created_at|dt('datetime') }}</div>
+          </td>
+          <td>
+            {% if job.identity_id %}
+            <span class="id-dot" data-color="{{ job.identity_color or '#475569' }}"></span>
+            {% if job.identity_label %}<a href="{{ url_for('views.identity_overview', identity_id=job.identity_id) }}">{{ job.identity_label }}</a>{% else %}<span class="muted">deleted</span>{% endif %}
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td>
+            <span class="job-status job-{{ job.status }}">{{ status_labels.get(job.status, job.status) }}</span>
+            <div class="row-sub">attempt {{ job.attempts }}/{{ job.max_attempts }}</div>
+          </td>
+          <td>
+            {% if job.status in ('queued', 'retrying') %}
+            <span class="cell-main">Starts {{ job.run_after|until }}</span>
+            <div class="row-sub">{{ job.run_after|dt('datetime') }}</div>
+            {% elif job.started_at %}
+            <span class="cell-main">{{ job.started_at|dt('short') }}</span>
+            {% if job.finished_at %}<div class="row-sub">took {{ (job.finished_at - job.started_at)|duration }}</div>{% endif %}
+            {% else %}<span class="muted">Not started</span>{% endif %}
+          </td>
+          <td>
+            {% if job.last_error %}<div class="row-sub"><span class="text-alert">{{ job.last_error|shorten(160) }}</span></div>{% endif %}
+            {% if job.result %}
+              {% set res = job.result %}
+              <div class="row-sub">
+                {% if res.get('written') is not none %}<span class="pill pill-info">{{ res.get('written') }} written</span>{% endif %}
+                {% if res.get('sent') %}<span class="pill pill-ok">{{ res.sent|length }} sent</span>{% endif %}
+                {% if res.get('replies_read') is not none %}<span class="pill pill-info">{{ res.replies_read }} repl{{ 'y' if res.replies_read == 1 else 'ies' }}</span>{% endif %}
+                {% if res.get('reminders') is not none and res.get('reminders') is iterable and res.get('reminders') is not string %}<span class="pill pill-accent">{{ res.reminders|length }} reminder draft(s)</span>{% endif %}
+                {% if res.get('skipped') %}<span class="pill pill-muted">{{ res.skipped }}</span>{% endif %}
+              </div>
+              {% if res.get('notes') %}
+              <div class="row-sub muted">{% for note in res.notes[:2] %}{{ note|shorten(120) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+              {% endif %}
+              <details class="details small"><summary>Result details</summary><pre class="code-block">{{ res|pretty_json }}</pre></details>
+            {% endif %}
+          </td>
+          <td class="right">
+            <div class="action-row">
+              {% if job.status in ('queued', 'retrying') %}
+              <form method="post" action="{{ url_for('automation.job_action', job_id=job.id, action='run') }}" class="inline-form">
+                {{ csrf() }}
+                <input type="hidden" name="next" value="{{ request.full_path }}#job-{{ job.id }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Run now</button>
+              </form>
+              <form method="post" action="{{ url_for('automation.job_action', job_id=job.id, action='cancel') }}" class="inline-form" data-confirm="Cancel queued job #{{ job.id }}?">
+                {{ csrf() }}
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="btn btn-ghost btn-sm">Cancel</button>
+              </form>
+              {% elif job.status in ('failed', 'cancelled') %}
+              <form method="post" action="{{ url_for('automation.job_action', job_id=job.id, action='retry') }}" class="inline-form">
+                {{ csrf() }}
+                <input type="hidden" name="next" value="{{ request.full_path }}#job-{{ job.id }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Retry</button>
+              </form>
+              {% elif job.status == 'succeeded' %}
+              <form method="post" action="{{ url_for('automation.job_action', job_id=job.id, action='run') }}" class="inline-form" data-confirm="Queue job #{{ job.id }} again?">
+                {{ csrf() }}
+                <input type="hidden" name="next" value="{{ request.full_path }}#job-{{ job.id }}">
+                <button type="submit" class="btn btn-ghost btn-sm">Run again</button>
+              </form>
+              {% else %}
+              <span class="muted small">Running…</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="pagination" aria-label="Job pages">
+    {% if current_page > 1 %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('automation.job_list', page=current_page - 1, identity=filters.identity or None, status=filters.status or None, kind=filters.kind or None) }}">← Previous</a>
+    {% endif %}
+    <span>Page {{ current_page }} of {{ pages }}</span>
+    {% if current_page < pages %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('automation.job_list', page=current_page + 1, identity=filters.identity or None, status=filters.status or None, kind=filters.kind or None) }}">Next →</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  {{ empty_state('activity', 'No jobs yet', 'Run a routine from an identity, or wait for a schedule to fire. Jobs appear here with attempts and results.', url_for('automation.schedules'), 'View schedules') }}
+</div>
+{% endif %}
+{% endblock %}

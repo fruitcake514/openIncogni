@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Requests · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <span>Requests</span></nav>
+      <h1>Requests</h1>
+      <p class="page-sub">Every request prepared for this identity, with where it stands and what happens next.</p>
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('views.identity_send', identity_id=identity.id) }}">{{ icon('send', 16) }} Send queue</a>
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+
+{% if not state %}
+<div class="card">{{ empty_state('list', 'Records not available', 'This identity has no readable records yet. Set up its profile to begin.', url_for('views.identity_profile', identity_id=identity.id), 'Set up profile') }}</div>
+{% elif not rows or rows.total == 0 and not filters.q and not filters.bucket %}
+<div class="card">
+  {{ empty_state('file', 'No requests yet',
+      'Write first letters or form sheets from the Brokers page, or run the routine job for this identity.',
+      url_for('views.identity_brokers', identity_id=identity.id), 'Browse brokers') }}
+</div>
+{% else %}
+<div class="card filter-card">
+  <form method="get" action="{{ url_for('views.identity_requests', identity_id=identity.id) }}" class="filter-form">
+    <div class="field grow">
+      <label for="q">Search</label>
+      <input type="search" id="q" name="q" value="{{ filters.q }}" placeholder="Broker, reference or broker's reference">
+    </div>
+    <div class="field">
+      <label for="bucket">Status group</label>
+      <select id="bucket" name="bucket">
+        <option value="">All requests</option>
+        {% for key, meta in bucket_meta.items() %}
+        <option value="{{ key }}" {% if filters.bucket == key %}selected{% endif %}>{{ meta.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="sort">Sort by</label>
+      <select id="sort" name="sort">
+        <option value="recent" {% if filters.sort == 'recent' %}selected{% endif %}>Most recently sent</option>
+        <option value="name" {% if filters.sort == 'name' %}selected{% endif %}>Broker name</option>
+        <option value="due" {% if filters.sort == 'due' %}selected{% endif %}>Follow-up due date</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-secondary">{{ icon('search', 16) }} Filter</button>
+    <a class="btn btn-ghost" href="{{ url_for('views.identity_requests', identity_id=identity.id) }}">Reset</a>
+  </form>
+  <div class="filter-meta"><span><strong>{{ rows.total }}</strong> request(s)</span></div>
+</div>
+
+{% if rows.rows %}
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Broker &amp; reference</th>
+          <th>Status</th>
+          <th>Sent</th>
+          <th>Follow-up / details</th>
+          <th class="right"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows.rows %}
+        <tr>
+          <td>
+            <strong><a href="{{ url_for('views.request_detail', identity_id=identity.id, ref=row.ref) }}">{{ row.broker }}</a></strong>
+            <div class="row-sub"><span class="mono">{{ row.ref }}</span>{% if row.their_ref %} · their ref <span class="mono">{{ row.their_ref }}</span>{% endif %}{% if row.via %} · via {{ row.via }}{% endif %}</div>
+          </td>
+          <td>
+            <span class="bucket-pill bucket-{{ row.bucket }}">{{ row.label }}</span>
+            {% if row.overdue %}<div class="row-sub"><span class="text-alert">{{ icon('clock', 12) }} follow-up overdue</span></div>{% endif %}
+            {% if row.form_waiting %}<div class="row-sub"><span class="text-accent">form waiting</span></div>{% endif %}
+          </td>
+          <td>
+            {% if row.sent_at %}
+            <span class="cell-main">{{ row.sent_at|dt('date') }}</span>
+            <div class="row-sub">{{ row.sent_at|ago }}</div>
+            {% else %}
+            <span class="muted">Not sent</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.queued %}<div class="row-sub"><span class="pill pill-accent">Queued: {{ row.queued|join(', ') }}</span></div>{% endif %}
+            {% if row.due_at and row.bucket == 'waiting' %}<div class="row-sub">Due {{ row.due_at|dt('date') }}{% if row.reminded %} · reminded{% endif %}</div>{% endif %}
+            {% if row.answers %}<div class="row-sub">Answers: {{ row.answers|join(', ') }}</div>{% endif %}
+            {% if row.last_log %}<div class="row-sub muted">{{ row.last_log|shorten(70) }}</div>{% endif %}
+          </td>
+          <td class="right">
+            <a class="btn btn-secondary btn-sm" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=row.ref) }}">Open</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if rows.pages > 1 %}
+  <nav class="pagination" aria-label="Request pages">
+    {% if rows.page > 1 %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('views.identity_requests', identity_id=identity.id, page=rows.page - 1, q=filters.q or None, bucket=filters.bucket or None, sort=filters.sort or None) }}">← Previous</a>
+    {% endif %}
+    <span>Page {{ rows.page }} of {{ rows.pages }}</span>
+    {% if rows.page < rows.pages %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('views.identity_requests', identity_id=identity.id, page=rows.page + 1, q=filters.q or None, bucket=filters.bucket or None, sort=filters.sort or None) }}">Next →</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  {{ empty_state('search', 'No requests match these filters', 'Try another search term or status group.', url_for('views.identity_requests', identity_id=identity.id), 'Clear filters') }}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

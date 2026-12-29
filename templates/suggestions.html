@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}AI suggestions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>AI suggestions</h1>
+    <p class="page-sub">Readings for unclear replies and drafts for answers, each waiting for your decision unless auto mode applied it. The deterministic rules engine remains the source of truth.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('settings.settings_ai') }}">{{ icon('bot', 16) }} AI settings</a>
+  </div>
+</div>
+
+<div class="card filter-card">
+  <form method="get" action="{{ url_for('automation.suggestion_list') }}" class="filter-form">
+    <div class="field">
+      <label for="identity">Identity</label>
+      <select id="identity" name="identity">
+        <option value="">All identities</option>
+        {% for item in identities %}
+        <option value="{{ item.id }}" {% if filters.identity == item.id %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">Any status</option>
+        {% for key, label in [('pending', 'Pending review'), ('applied', 'Applied'), ('dismissed', 'Dismissed')] %}
+        <option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-secondary">{{ icon('search', 16) }} Filter</button>
+    <a class="btn btn-ghost" href="{{ url_for('automation.suggestion_list') }}">Reset</a>
+  </form>
+</div>
+
+{% if suggestions %}
+<section class="suggestion-cards">
+  {% for s in suggestions %}
+  <article class="card suggestion-card">
+    <div class="suggestion-head">
+      <div class="suggestion-title">
+        <span class="id-dot" data-color="{{ s.identity_color or '#475569' }}"></span>
+        <div>
+          <h3><a href="{{ url_for('automation.suggestion_detail', suggestion_id=s.id) }}">{{ s.broker_name or s.ref or 'Reply' }}</a> <span class="pill pill-muted">{{ s.kind|replace('_', ' ') }}</span></h3>
+          <p class="row-sub">
+            {{ s.identity_label or 'Identity' }}
+            {% if s.ref %} · <span class="mono">{{ s.ref }}</span>{% endif %}
+            {% if s.label %} · queued {{ s.label }}{% endif %}
+            · {{ s.created_at|ago }}
+          </p>
+        </div>
+      </div>
+      <div class="suggestion-side">
+        {% if s.confidence %}<span class="confidence" title="Model confidence">{{ (s.confidence * 100)|round|int }}%</span>{% endif %}
+        <span class="pill pill-{{ 'ok' if s.status == 'applied' else ('muted' if s.status == 'dismissed' else 'accent') }}">{{ s.status }}</span>
+      </div>
+    </div>
+    <p class="suggestion-summary">{{ s.summary or 'No summary was returned.' }}</p>
+    {% if s.draft_body %}
+    <div class="draft-preview">
+      <span class="mini-label">Draft answer</span>
+      {% if s.draft_subject %}<p class="row-sub"><strong>{{ s.draft_subject }}</strong></p>{% endif %}
+      <p>{{ s.draft_body|shorten(260) }}</p>
+    </div>
+    {% elif s.teach_phrase %}
+    <p class="row-sub">Proposed rule: <span class="pill pill-info">{{ s.kind|replace('_', ' ') }}</span> “{{ s.teach_phrase }}”</p>
+    {% endif %}
+    <div class="card-actions">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('automation.suggestion_detail', suggestion_id=s.id) }}">Review {{ icon('arrow-right', 14) }}</a>
+      {% if s.status == 'pending' %}
+      <form method="post" action="{{ url_for('automation.suggestion_dismiss', suggestion_id=s.id) }}" class="inline-form">
+        {{ csrf() }}
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button type="submit" class="btn btn-ghost btn-sm">Dismiss</button>
+      </form>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="card">
+  {{ empty_state('sparkles', 'No suggestions here', 'When AI is enabled and a broker reply is unclear, or an answer could use a safer draft, suggestions show up here for review.', url_for('settings.settings_ai'), 'Open AI settings') }}
+</div>
+{% endif %}
+{% endblock %}

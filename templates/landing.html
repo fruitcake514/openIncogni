@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}Take your data back, on your own server{% endblock %}
+{% block public_content %}
+<section class="hero">
+  <div class="hero-copy">
+    <span class="eyebrow">{{ icon('shield', 15) }} Self-hosted · Open source · MIT-licensed engine</span>
+    <h1>Send data broker removal requests <em>without handing your identity to someone else.</em></h1>
+    <p class="lead">
+      OpenIncogni is a private control panel for exercising your privacy rights. Create separate identities for
+      yourself, your family or your work; write, send and track removal requests; read replies from your own
+      mailbox; and let the rules engine tell you exactly what each answer means.
+    </p>
+    <div class="hero-actions">
+      {% if current_user %}
+      <a class="btn btn-primary btn-lg" href="{{ url_for('views.dashboard') }}">Open dashboard {{ icon('arrow-right', 18) }}</a>
+      {% else %}
+      {% if config.ALLOW_REGISTRATION %}<a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">Create your account {{ icon('arrow-right', 18) }}</a>{% endif %}
+      <a class="btn btn-secondary btn-lg" href="{{ url_for('auth.login') }}">Sign in</a>
+      {% endif %}
+    </div>
+    <ul class="hero-points">
+      <li>{{ icon('check', 16) }} Every identity has its own profile, letters, mailbox and schedule</li>
+      <li>{{ icon('check', 16) }} You send from your own email account, directly to each broker</li>
+      <li>{{ icon('check', 16) }} No trackers, no CDNs, no third-party scripts</li>
+      <li>{{ icon('check', 16) }} Optional, opt-in AI for triage and reply drafts &mdash; off by default</li>
+    </ul>
+  </div>
+  <div class="hero-visual" aria-hidden="true">
+    <div class="mock-window">
+      <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url">localhost:5000/app</div></div>
+      <div class="mock-body">
+        <div class="mock-side">
+          <div class="mock-logo"></div>
+          <div class="mock-nav active"></div>
+          <div class="mock-nav short"></div>
+          <div class="mock-nav"></div>
+          <div class="mock-nav short"></div>
+          <div class="mock-sep"></div>
+          <div class="mock-nav"></div>
+          <div class="mock-nav short"></div>
+        </div>
+        <div class="mock-main">
+          <div class="mock-stats">
+            <div class="mock-stat"><b>128</b><span>Requests sent</span></div>
+            <div class="mock-stat"><b>41</b><span>Closed</span></div>
+            <div class="mock-stat"><b>17</b><span>Need you</span></div>
+          </div>
+          <div class="mock-chart">
+            <div class="mock-chart-title">Sent by week</div>
+            <div class="mock-bars">
+              <i class="h32"></i><i class="h48"></i><i class="h40"></i><i class="h64"></i><i class="h56"></i><i class="h82"></i><i class="h70"></i><i class="h95"></i><i class="h74"></i><i class="h60"></i>
+            </div>
+          </div>
+          <div class="mock-rows">
+            <div class="mock-row"><span class="mock-dot green"></span><div class="mock-line"></div><span class="mock-tag ok">Closed</span></div>
+            <div class="mock-row"><span class="mock-dot blue"></span><div class="mock-line short"></div><span class="mock-tag wait">Waiting</span></div>
+            <div class="mock-row"><span class="mock-dot amber"></span><div class="mock-line"></div><span class="mock-tag act">Needs you</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="landing-section">
+  <div class="section-head">
+    <span class="eyebrow">What it does</span>
+    <h2>Everything a removal campaign needs, in one quiet place</h2>
+  </div>
+  <div class="feature-grid">
+    <article class="feature-card">
+      <div class="feature-icon">{{ icon('users', 22) }}</div>
+      <h3>Multiple identities at once</h3>
+      <p>Each person or profile gets its own engine folder, broker list, letters, reply rules, mailbox and
+        statistics. Work on several in parallel without anything bleeding across.</p>
+    </article>
+    <article class="feature-card">
+      <div class="feature-icon">{{ icon('send', 22) }}</div>
+      <h3>Letters, forms and follow-ups</h3>
+      <p>The engine writes legally-shaped requests for your region, prepares web-form sheets, chases silent
+        brokers and drafts answers when a broker asks for ID or points to a form.</p>
+    </article>
+    <article class="feature-card">
+      <div class="feature-icon">{{ icon('inbox', 22) }}</div>
+      <h3>Replies read from your mailbox</h3>
+      <p>Connect SMTP and IMAP with an app password. Matching replies are classified locally by the engine's
+        rules: done, no record, refused, wants ID, use our form, and more.</p>
+    </article>
+    <article class="feature-card">
+      <div class="feature-icon">{{ icon('calendar', 22) }}</div>
+      <h3>Schedules that survive restarts</h3>
+      <p>Run routines on a cron schedule, keep job history, retry failures with exponential backoff and start a
+        run whenever you want. Nothing is lost when the server reboots.</p>
+    </article>
+    <article class="feature-card">
+      <div class="feature-icon">{{ icon('sparkles', 22) }}</div>
+      <h3>AI only where it helps</h3>
+      <p>Bring any OpenAI-compatible endpoint or a local model. AI is off by default; when enabled it suggests
+        readings for unclear replies and safer drafts, with strict checks before anything is applied.</p>
+    </article>
+    <article class="feature-card">
+      <div class="feature-icon">{{ icon('shield', 22) }}</div>
+      <h3>Security you can audit</h3>
+      <p>Server-side sessions, CSRF protection on every form, encrypted mailbox passwords and API keys, TOTP
+        two-factor sign-in, recovery codes, rate limits, account lockout and a full audit log.</p>
+    </article>
+  </div>
+</section>
+
+<section class="landing-section steps-section">
+  <div class="section-head">
+    <span class="eyebrow">How it works</span>
+    <h2>From zero to first letters in four steps</h2>
+  </div>
+  <ol class="steps">
+    <li>
+      <span class="step-num">1</span>
+      <h3>Create an identity</h3>
+      <p>Name, email and the state or country whose privacy law applies. The bundled broker list is loaded
+        instantly, and every request is written in your name.</p>
+    </li>
+    <li>
+      <span class="step-num">2</span>
+      <h3>Connect your mailbox</h3>
+      <p>Add SMTP and IMAP details for the identity's email address. Passwords are encrypted at rest and only
+        decrypted when a job needs them.</p>
+    </li>
+    <li>
+      <span class="step-num">3</span>
+      <h3>Write and send</h3>
+      <p>Queue letters for the brokers that match your profile, confirm the first-use warning once, then send a
+        batch from your own account. Follow-ups and reminders queue themselves.</p>
+    </li>
+    <li>
+      <span class="step-num">4</span>
+      <h3>Read, learn, close</h3>
+      <p>Sync replies, let the rules engine interpret them, fill in web forms where needed, and track your
+        progress on the dashboard until requests are closed.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="landing-section">
+  <div class="trust-panel">
+    <div class="trust-copy">
+      <span class="eyebrow">Privacy by architecture</span>
+      <h2>Your identity never passes through us. There is no "us".</h2>
+      <p>OpenIncogni is software you run yourself. There is no central service holding your data, no analytics,
+        no advertising pixels and no third-party assets loaded by the interface. Mail goes straight from your
+        server to your mail provider and on to brokers; the only optional outbound call besides mail is to the
+        AI endpoint you configure, and only after you explicitly enable it.</p>
+      <ul class="check-list">
+        <li>{{ icon('check', 16) }} Encrypted secrets at rest (Fernet, key derived from your server secret)</li>
+        <li>{{ icon('check', 16) }} Strict ownership checks on every identity and record (no IDOR)</li>
+        <li>{{ icon('check', 16) }} Content-Security-Policy with no inline scripts and no external origins</li>
+        <li>{{ icon('check', 16) }} Account export and one-click account deletion</li>
+      </ul>
+    </div>
+    <div class="trust-card">
+      <h3>Good to know</h3>
+      <p><strong>Legal information, not legal advice.</strong> Letters are generated from public privacy-law
+        templates and a bundled snapshot of broker registries. Rules differ by place and change over time.</p>
+      <p><strong>Brokers can be slow.</strong> Most removal requests take weeks. Reminders, final notices and
+        regulator complaint prep are built in so you can follow up systematically.</p>
+      <p><strong>You decide what goes out.</strong> Automatic sending is off by default. AI is off by default.
+        Nothing leaves the server until you say so or enable a schedule that does.</p>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div>
+    <h2>Ready to run your own removal campaign?</h2>
+    <p>Self-host in minutes with Python and SQLite. Your data lives in one folder you control.</p>
+  </div>
+  {% if current_user %}
+  <a class="btn btn-light btn-lg" href="{{ url_for('views.dashboard') }}">Open dashboard {{ icon('arrow-right', 18) }}</a>
+  {% else %}
+  <a class="btn btn-light btn-lg" href="{{ url_for('auth.login') }}">Sign in {{ icon('arrow-right', 18) }}</a>
+  {% endif %}
+</section>
+{% endblock %}

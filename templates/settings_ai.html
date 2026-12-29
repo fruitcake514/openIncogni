@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}AI assistant{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>AI assistant</h1>
+    <p class="page-sub">Optional, off by default. Connect any OpenAI-compatible endpoint (a hosted provider or a local model) to help read unclear replies and draft answers. The deterministic rules engine keeps working without it.</p>
+  </div>
+  {% if pending_suggestions %}<a class="btn btn-secondary" href="{{ url_for('automation.suggestion_list', status='pending') }}">{{ icon('sparkles', 16) }} {{ pending_suggestions }} pending suggestion(s)</a>{% endif %}
+</div>
+
+{% if cfg.enabled and not cfg.model %}
+<div class="inline-alert inline-alert-warn">{{ icon('alert', 16) }}<span>AI is marked enabled but no model is set. Add a model name below.</span></div>
+{% endif %}
+{% if not cfg.enabled %}
+<div class="inline-alert inline-alert-info">{{ icon('info', 16) }}<span>AI is off. Nothing is sent to any AI endpoint until you enable it here and choose an AI mode on an identity.</span></div>
+{% endif %}
+
+<form method="post" action="{{ url_for('settings.settings_ai') }}" class="form" autocomplete="off">
+  {{ csrf() }}
+  <div class="grid-2 form-layout">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Endpoint</h2>
+          <p class="card-sub">Compatible with OpenAI's <span class="mono">/chat/completions</span> API: OpenAI, Azure OpenAI gateways, OpenRouter, Groq, Together, Ollama, LM Studio, vLLM and others.</p>
+        </div>
+        {% if cfg.enabled %}<span class="pill pill-ok">Enabled</span>{% else %}<span class="pill pill-muted">Off</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="base_url">Base URL</label>
+        <input type="url" id="base_url" name="base_url" value="{{ form.get('base_url', cfg.base_url) if form else cfg.base_url }}" placeholder="https://api.openai.com/v1" required>
+        <small class="hint">For a local Ollama server use <span class="mono">http://127.0.0.1:11434/v1</span>. If the address ends in <span class="mono">/chat/completions</span> it is trimmed automatically.</small>
+      </div>
+      <div class="field">
+        <label for="api_key">API key {% if cfg.has_key %}<span class="optional">saved — leave blank to keep</span>{% endif %}</label>
+        <input type="password" id="api_key" name="api_key" autocomplete="new-password" placeholder="{{ '•••••••••••• (saved)' if cfg.has_key else 'sk-… or leave empty for a local model' }}">
+        {% if cfg.has_key %}
+        <label class="check-row compact"><input type="checkbox" name="clear_key" value="1"> <span>Remove the saved API key</span></label>
+        {% endif %}
+        <small class="hint">Stored encrypted with your server key and never shown again in full.</small>
+      </div>
+      <div class="field">
+        <label for="model">Model</label>
+        <input type="text" id="model" name="model" value="{{ form.get('model', cfg.model) if form else cfg.model }}" placeholder="gpt-4o-mini, llama3.1:8b, …" required>
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label for="temperature">Temperature</label>
+          <input type="number" id="temperature" name="temperature" step="0.05" min="0" max="2" value="{{ form.get('temperature', cfg.temperature) if form else cfg.temperature }}">
+          <small class="hint">Lower is more predictable. 0.1–0.3 works well.</small>
+        </div>
+        <div class="field">
+          <label for="max_tokens">Max response tokens</label>
+          <input type="number" id="max_tokens" name="max_tokens" min="64" max="8000" value="{{ form.get('max_tokens', cfg.max_tokens) if form else cfg.max_tokens }}">
+        </div>
+      </div>
+      <label class="check-row align-top">
+        <input type="checkbox" name="enabled" value="1" {% if (form and form.get('enabled')) or (not form and cfg.enabled) %}checked{% endif %}>
+        <span><strong>Enable AI for this account</strong><br><small>Identities still need an AI mode other than “Off”. Until then nothing calls the endpoint.</small></span>
+      </label>
+      <div class="field">
+        <label for="custom_prompt">Extra instructions for the model <span class="optional">optional</span></label>
+        <textarea id="custom_prompt" name="custom_prompt" rows="4" maxlength="2000" placeholder="Tone, language or wording preferences, e.g. “Write in plain British English and stay concise.”">{{ form.get('custom_prompt', cfg.custom_prompt) if form else cfg.custom_prompt }}</textarea>
+        <small class="hint">Added to the system prompt for both reading replies and drafting answers. Safety rules and output format instructions always take precedence.</small>
+      </div>
+      <div class="form-actions left">
+        <button type="submit" name="action" value="save" class="btn btn-primary">{{ icon('check', 16) }} Save AI settings</button>
+        <button type="submit" name="action" value="test" class="btn btn-secondary">{{ icon('zap', 16) }} Test connection</button>
+      </div>
+      <p class="form-note">“Test connection” sends the values currently in the form to the endpoint without saving them.</p>
+    </section>
+
+    <div class="stack">
+      {% if test_result %}
+      <section class="card">
+        <div class="card-head"><h2>Connection test</h2><span class="pill pill-ok">Success</span></div>
+        <div class="inline-alert inline-alert-info">{{ icon('check', 16) }}<span>{{ test_result.message or 'The endpoint answered.' }}{% if test_result.model %} (model: <span class="mono">{{ test_result.model }}</span>){% endif %}</span></div>
+        {% if test_result.reply_preview %}<pre class="letter-body">{{ test_result.reply_preview }}</pre>{% endif %}
+      </section>
+      {% endif %}
+      {% if test_error %}
+      <section class="card">
+        <div class="card-head"><h2>Connection test</h2><span class="pill pill-danger">Failed</span></div>
+        <div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ test_error }}</span></div>
+      </section>
+      {% endif %}
+
+      <section class="card">
+        <div class="card-head"><h2>How AI is used</h2></div>
+        <ul class="plain-list">
+          <li>{{ icon('sparkles', 16) }} <strong>Unclear replies.</strong> When the rules engine returns <span class="mono">unclear</span>, the model may suggest a meaning and a short phrase. In <em>Suggest</em> mode you review it; in <em>Auto</em> mode it is only saved when confidence is at least 80%, the phrase passes the engine's own rule validation, and re-reading the reply gives the proposed result.</li>
+          <li>{{ icon('edit', 16) }} <strong>Answer drafts.</strong> When a broker asks for information or sends a form reply, the model can rewrite the engine's reviewed standard answer. Drafts pass a strict filter: no ID or SSNs, no links, no unfilled placeholders, and the request reference must remain in the subject.</li>
+          <li>{{ icon('send', 16) }} <strong>Auto-send guardrail.</strong> Even in <em>Auto</em> mode, AI can only trigger sending of follow-up answers, only when the identity also has Automatic sending enabled, and still within the daily send limit. AI never sends first letters.</li>
+          <li>{{ icon('shield', 16) }} <strong>Secrets stay home.</strong> Only the reply text, broker name, request reference and the profile details needed to write the answer are sent to the endpoint you configure. Your mailbox passwords and account password never are.</li>
+        </ul>
+        <div class="inline-alert inline-alert-warn">{{ icon('alert', 16) }}<span>Privacy reminder: replies from brokers can contain personal data. Prefer a local model or a provider you trust with that data. Every call is logged below with token counts and latency.</span></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Usage</h2></div>
+        <div class="mini-stats">
+          <div><span>Calls</span><strong>{{ totals.runs }}</strong></div>
+          <div><span>Prompt tokens</span><strong>{{ totals.prompt_tokens }}</strong></div>
+          <div><span>Completion tokens</span><strong>{{ totals.completion_tokens }}</strong></div>
+          <div><span>Errors</span><strong>{{ totals.errors }}</strong></div>
+          <div><span>Avg latency</span><strong>{{ totals.avg_latency_ms }} ms</strong></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</form>
+
+<section class="card section-block">
+  <div class="card-head"><h2>Recent AI calls</h2></div>
+  {% if runs %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>When</th><th>Task</th><th>Status</th><th>Model</th><th class="right">Tokens</th><th class="right">Latency</th><th>Error</th></tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td>{{ run.created_at|dt('short') }}</td>
+          <td>{{ run.task|replace('_', ' ') }}</td>
+          <td><span class="job-status job-{{ 'succeeded' if run.status == 'ok' else 'failed' }}">{{ run.status }}</span></td>
+          <td class="mono small">{{ run.model or '—' }}</td>
+          <td class="right">{{ run.prompt_tokens + run.completion_tokens }}</td>
+          <td class="right">{{ run.latency_ms }} ms</td>
+          <td class="small text-alert">{{ run.error|shorten(90) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No AI calls yet. Once AI is enabled and an identity uses an AI mode, calls are logged here.</p>
+  {% endif %}
+</section>
+{% endblock %}

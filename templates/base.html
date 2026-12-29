@@ -1,0 +1,144 @@
+{% from '_macros.html' import icon, csrf, id_dot with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}Dashboard{% endblock %} · OpenIncogni</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{{ 'app' if current_user else 'public' }} {% block body_class %}{% endblock %}">
+{% if current_user %}
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">{{ icon('menu', 22) }}</button>
+  <a class="brand brand-compact" href="{{ url_for('views.dashboard') }}">
+    <span class="brand-mark">{{ icon('shield', 17) }}</span><span>OpenIncogni</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="topbar-right">
+    <a class="topbar-user" href="{{ url_for('settings.settings_account') }}" title="Account settings">
+      <span class="avatar">{{ current_user.display_name|initials }}</span>
+      <span class="topbar-user-text"><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrator' if current_user.is_admin else 'Account' }}</small></span>
+    </a>
+    <form method="post" action="{{ url_for('auth.logout') }}" class="inline-form">
+      {{ csrf() }}
+      <button type="submit" class="icon-btn" title="Sign out" aria-label="Sign out">{{ icon('logout', 19) }}</button>
+    </form>
+  </div>
+</header>
+
+<aside class="sidebar" id="sidebar" aria-label="Main navigation">
+  <a class="brand sidebar-brand" href="{{ url_for('views.dashboard') }}">
+    <span class="brand-mark">{{ icon('shield', 19) }}</span>
+    <span class="brand-text">Open<em>Incogni</em></span>
+  </a>
+  <nav class="nav">
+    <a class="nav-link {% if page == 'dashboard' %}active{% endif %}" href="{{ url_for('views.dashboard') }}">
+      {{ icon('dashboard', 18) }}<span>Dashboard</span>
+    </a>
+
+    <div class="nav-section">
+      <span class="nav-label">Identities</span>
+      <a class="nav-add" href="{{ url_for('views.identity_new') }}" title="Add an identity" aria-label="Add an identity">{{ icon('plus', 15) }}</a>
+    </div>
+    <div class="nav-identities">
+      {% for item in nav_identities %}
+      <a class="nav-id {% if identity is defined and identity and identity.id == item.id %}active{% endif %}" href="{{ url_for('views.identity_overview', identity_id=item.id) }}" title="{{ item.label }}">
+        <span class="id-dot" data-color="{{ item.color }}"></span>
+        <span class="nav-id-label">{{ item.label }}</span>
+        {% if item.paused %}<span class="nav-paused">paused</span>{% endif %}
+      </a>
+      {% else %}
+      <p class="nav-hint">No identities yet. Add one to start.</p>
+      {% endfor %}
+    </div>
+
+    {% if identity is defined and identity %}
+    <div class="nav-section">
+      <span class="nav-label">{{ identity.label|shorten(22) }}</span>
+    </div>
+    <a class="nav-link sub {% if subpage == 'overview' %}active{% endif %}" href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ icon('target', 17) }}<span>Overview</span></a>
+    <a class="nav-link sub {% if subpage == 'profile' %}active{% endif %}" href="{{ url_for('views.identity_profile', identity_id=identity.id) }}">{{ icon('user', 17) }}<span>Profile</span></a>
+    <a class="nav-link sub {% if subpage == 'brokers' %}active{% endif %}" href="{{ url_for('views.identity_brokers', identity_id=identity.id) }}">{{ icon('globe', 17) }}<span>Brokers</span></a>
+    <a class="nav-link sub {% if subpage == 'requests' %}active{% endif %}" href="{{ url_for('views.identity_requests', identity_id=identity.id) }}">{{ icon('list', 17) }}<span>Requests</span></a>
+    <a class="nav-link sub {% if subpage == 'send' %}active{% endif %}" href="{{ url_for('views.identity_send', identity_id=identity.id) }}">{{ icon('send', 17) }}<span>Send queue</span></a>
+    <a class="nav-link sub {% if subpage == 'forms' %}active{% endif %}" href="{{ url_for('views.identity_forms', identity_id=identity.id) }}">{{ icon('form', 17) }}<span>Forms</span></a>
+    <a class="nav-link sub {% if subpage == 'replies' %}active{% endif %}" href="{{ url_for('views.identity_replies', identity_id=identity.id) }}">{{ icon('inbox', 17) }}<span>Replies</span></a>
+    <a class="nav-link sub {% if subpage == 'mailbox' %}active{% endif %}" href="{{ url_for('views.identity_mailbox', identity_id=identity.id) }}">{{ icon('mail', 17) }}<span>Mailbox</span></a>
+    {% endif %}
+
+    <div class="nav-section"><span class="nav-label">Automation</span></div>
+    <a class="nav-link {% if page == 'schedules' %}active{% endif %}" href="{{ url_for('automation.schedules') }}">
+      {{ icon('calendar', 18) }}<span>Schedules</span>
+    </a>
+    <a class="nav-link {% if page == 'jobs' %}active{% endif %}" href="{{ url_for('automation.job_list') }}">
+      {{ icon('activity', 18) }}<span>Jobs</span>
+      {% if nav_pending_jobs %}<span class="nav-badge" title="Active jobs">{{ nav_pending_jobs }}</span>{% endif %}
+    </a>
+    <a class="nav-link {% if page == 'suggestions' %}active{% endif %}" href="{{ url_for('automation.suggestion_list') }}">
+      {{ icon('sparkles', 18) }}<span>AI suggestions</span>
+      {% if nav_pending_suggestions %}<span class="nav-badge nav-badge-accent" title="Pending suggestions">{{ nav_pending_suggestions }}</span>{% endif %}
+    </a>
+
+    <div class="nav-section"><span class="nav-label">Settings</span></div>
+    <a class="nav-link {% if page == 'ai' %}active{% endif %}" href="{{ url_for('settings.settings_ai') }}">
+      {{ icon('bot', 18) }}<span>AI assistant</span>
+    </a>
+    <a class="nav-link {% if page == 'account' %}active{% endif %}" href="{{ url_for('settings.settings_account') }}">
+      {{ icon('shield', 18) }}<span>Account &amp; security</span>
+    </a>
+    {% if current_user.is_admin %}
+    <a class="nav-link {% if page == 'admin' %}active{% endif %}" href="{{ url_for('settings.admin_users') }}">
+      {{ icon('users', 18) }}<span>Users</span>
+    </a>
+    {% endif %}
+  </nav>
+  <div class="sidebar-foot">
+    <p>Your data stays on this server. The engine is open source under the MIT licence.</p>
+  </div>
+</aside>
+<div class="nav-backdrop" id="nav-backdrop"></div>
+
+<main class="main" id="main">
+  <div class="content">
+    {% include '_flashes.html' %}
+    {% block content %}{% endblock %}
+  </div>
+</main>
+{% else %}
+<header class="public-header">
+  <a class="brand" href="{{ url_for('auth.landing') }}">
+    <span class="brand-mark">{{ icon('shield', 19) }}</span>
+    <span class="brand-text">Open<em>Incogni</em></span>
+  </a>
+  <nav class="public-nav" aria-label="Account">
+    {% if request.endpoint not in ('auth.login', 'auth.register') %}
+    <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Sign in</a>
+    {% if config.ALLOW_REGISTRATION %}<a class="btn btn-primary" href="{{ url_for('auth.register') }}">Create account</a>{% endif %}
+    {% endif %}
+  </nav>
+</header>
+<main class="public-main" id="main">
+  {% include '_flashes.html' %}
+  {% block public_content %}{% endblock %}
+</main>
+<footer class="public-footer">
+  <div class="footer-inner">
+    <div>
+      <span class="brand-mark small">{{ icon('shield', 15) }}</span>
+      <strong>OpenIncogni</strong> — a self-hosted privacy-request manager.
+    </div>
+    <div class="footer-links">
+      <span>Built on the MIT-licensed <span class="mono">f*ck_data_brokers</span> engine.</span>
+      <span>No trackers. No third-party scripts. No CDNs.</span>
+    </div>
+  </div>
+</footer>
+{% endif %}
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

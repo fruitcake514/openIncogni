@@ -1,0 +1,184 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, csrf, id_dot, empty_state with context %}
+{% block title %}Replies · {{ identity.label }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-title-id">
+    {{ id_dot(identity, 'lg') }}
+    <div>
+      <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('views.dashboard') }}">Dashboard</a> / <a href="{{ url_for('views.identity_overview', identity_id=identity.id) }}">{{ identity.label }}</a> / <span>Replies</span></nav>
+      <h1>Replies</h1>
+      <p class="page-sub">Read broker responses from your mailbox, or paste one by hand. The rules engine decides what each answer means.</p>
+    </div>
+  </div>
+  <div class="page-actions">
+    {% if mailbox %}
+    <form method="post" action="{{ url_for('views.identity_replies', identity_id=identity.id) }}" class="inline-form">
+      {{ csrf() }}
+      <input type="hidden" name="action" value="sync">
+      <button type="submit" class="btn btn-primary">{{ icon('refresh', 16) }} Check mailbox now</button>
+    </form>
+    {% else %}
+    <a class="btn btn-secondary" href="{{ url_for('views.identity_mailbox', identity_id=identity.id) }}">{{ icon('mail', 16) }} Add a mailbox</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if problem %}
+<div class="inline-alert inline-alert-error">{{ icon('alert', 16) }}<span>{{ problem }}</span></div>
+{% endif %}
+
+{% if sync_jobs %}
+<div class="inline-alert inline-alert-info">{{ icon('refresh', 16) }}<span>A mailbox check is {{ sync_jobs[0].status }} (job #{{ sync_jobs[0].id }}). <a href="{{ url_for('automation.job_list', identity=identity.id) }}">Follow it on Jobs</a>.</span></div>
+{% endif %}
+
+{% if not state or not has_profile %}
+<div class="card">{{ empty_state('user', 'Set up the profile first', 'Replies are matched against the identity profile and its requests.', url_for('views.identity_profile', identity_id=identity.id), 'Set up profile') }}</div>
+{% else %}
+<div class="grid-2 form-layout">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Recent replies</h2>
+          <p class="card-sub">Latest readings for this identity</p>
+        </div>
+        {% if pending_suggestions %}<span class="pill pill-accent">{{ pending_suggestions }} AI suggestion(s)</span>{% endif %}
+      </div>
+      {% if results %}
+      <ul class="reply-list">
+        {% for r in results %}
+        <li>
+          <div class="reply-head">
+            <span class="pill pill-{{ 'ok' if r.kind in ('done', 'no_record', 'suppressed') else ('danger' if r.kind in ('refused', 'bounced') else ('warn' if r.kind == 'unclear' else 'info')) }}">{{ r.kind|replace('_', ' ') }}</span>
+            {% if r.ref and r.ref.startswith('req-') %}<a class="ref-link mono" href="{{ url_for('views.request_detail', identity_id=identity.id, ref=r.ref) }}">{{ r.ref }}</a>{% endif %}
+            <span class="muted small">{{ r.created_at|dt('short') }}</span>
+          </div>
+          <p>{{ r.meaning }}</p>
+          {% if r.their_ref %}<p class="small muted">Broker reference: <span class="mono">{{ r.their_ref }}</span></p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No replies recorded yet. Check the mailbox above or paste a reply on the right.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Rules you taught this identity</h2>
+          <p class="card-sub">Phrases that make the engine read a reply differently</p>
+        </div>
+      </div>
+      {% if learned %}
+      <ul class="rule-list">
+        {% for rule in learned %}
+        <li><span class="pill pill-info">{{ rule[0]|replace('_', ' ') }}</span> <span>“{{ rule[1] }}”</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">None yet. When a reply is misread, teach a short phrase below.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Paste a reply</h2>
+          <p class="card-sub">For replies you received elsewhere, or to test how the engine reads one</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('views.identity_replies', identity_id=identity.id) }}" class="form" autocomplete="off">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="paste">
+        <div class="field">
+          <label for="paste-text">Reply text</label>
+          <textarea id="paste-text" name="text" rows="7" placeholder="Paste the broker's whole email reply here." required></textarea>
+        </div>
+        <div class="form-grid two">
+          <div class="field">
+            <label for="paste-ref">Request reference <span class="optional">optional</span></label>
+            <input type="text" id="paste-ref" name="ref" placeholder="req-1a2b3c4d" pattern="req-[0-9a-f]{8}">
+            <small class="hint">Leave empty if the reply quotes the reference itself.</small>
+          </div>
+          <div class="field">
+            <label for="paste-sender">Sender address <span class="optional">optional</span></label>
+            <input type="email" id="paste-sender" name="sender" placeholder="privacy@broker.example">
+          </div>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-primary">{{ icon('inbox', 16) }} Read reply</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Teach a rule</h2>
+          <p class="card-sub">When a reply is read wrongly, give the engine a short phrase and its true meaning. Only this identity learns it.</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('views.identity_replies', identity_id=identity.id) }}" class="form" autocomplete="off">
+        {{ csrf() }}
+        <input type="hidden" name="action" value="teach">
+        <div class="form-grid two">
+          <div class="field">
+            <label for="teach-kind">It really means</label>
+            <select id="teach-kind" name="kind" required>
+              {% for kind in teach_kinds %}
+              <option value="{{ kind }}">{{ kind|replace('_', ' ')|capitalize }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="teach-phrase">Phrase from the reply</label>
+            <input type="text" id="teach-phrase" name="phrase" maxlength="120" placeholder="e.g. we have erased your record" required>
+            <small class="hint">A few words that appear only in this kind of answer.</small>
+          </div>
+        </div>
+        <div class="field">
+          <label for="teach-ref">Re-read a reply with the new rule <span class="optional">optional</span></label>
+          <input type="text" id="teach-ref" name="ref" placeholder="req-1a2b3c4d" pattern="req-[0-9a-f]{8}">
+        </div>
+        <div class="field">
+          <label for="teach-text">Reply text to re-read <span class="optional">optional</span></label>
+          <textarea id="teach-text" name="text" rows="4" placeholder="Paste the reply text again to apply the rule immediately."></textarea>
+        </div>
+        <div class="form-actions left">
+          <button type="submit" class="btn btn-secondary">{{ icon('edit', 16) }} Teach rule</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>AI suggestions</h2>
+          <p class="card-sub">For unclear replies and answer drafts</p>
+        </div>
+        <a class="link-more" href="{{ url_for('automation.suggestion_list', identity=identity.id) }}">See all</a>
+      </div>
+      {% if suggestions %}
+      <ul class="suggestion-list">
+        {% for s in suggestions[:8] %}
+        <li>
+          <div class="reply-head">
+            <a class="ref-link" href="{{ url_for('automation.suggestion_detail', suggestion_id=s.id) }}">#{{ s.id }} · {{ s.broker_name or s.ref }}</a>
+            <span class="pill pill-{{ 'ok' if s.status == 'applied' else ('muted' if s.status == 'dismissed' else 'accent') }}">{{ s.status }}</span>
+          </div>
+          <p class="small">{{ s.kind|replace('_', ' ') }}{% if s.confidence %} · {{ (s.confidence * 100)|round|int }}% confidence{% endif %} — {{ s.summary|shorten(120) }}</p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No AI suggestions for this identity. They appear when AI is configured and a reply needs a closer look.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
